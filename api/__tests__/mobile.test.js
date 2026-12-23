@@ -148,8 +148,8 @@ it('el redibujado automático no interrumpe a quien escribe ni durante un guarda
 
 describe('estándares móviles', () => {
   const rule = selector => {
-    const start = css.indexOf(`${selector}{`);
-    expect([selector, start >= 0]).toEqual([selector, true]);
+    const start = css.indexOf(`\n${selector}{`) + 1;
+    expect([selector, start > 0]).toEqual([selector, true]);
     return css.slice(start, css.indexOf('}', start));
   };
   const pixels = (selector, property) => Number((rule(selector).match(new RegExp(`(?:[{;]|^)${property}:([\\d.]+)px`)) || [])[1]);
@@ -160,10 +160,10 @@ describe('estándares móviles', () => {
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
   });
 
-  it.each(['.bmain', '.bsm', '.bnow', '.byes', '.bno', '.bghost', '.bmore', '.bdel-account', '.tab', '.auth-tab', '.seg-btn', '.profile-btn', '.mood-btn', '.active-banner button', 'details summary', '.city-option'])(
+  it.each(['.bmain', '.bsm', '.bnow', '.byes', '.bno', '.bghost', '.bmore', '.bdel-account', '.tab', '.auth-tab', '.seg-btn', '.profile-btn', '.mood-btn', '.active-banner button', 'details summary', '.city-option', '.blink', '.chip'])(
     '%s mide al menos 44 px de alto', selector => expect(pixels(selector, 'min-height')).toBeGreaterThanOrEqual(44));
 
-  it.each(['.bicon', '.toggle', '.fab'])('%s mide al menos 44 × 44 px', selector => {
+  it.each(['.bicon', '.toggle'])('%s mide al menos 44 × 44 px', selector => {
     expect(pixels(selector, 'width')).toBeGreaterThanOrEqual(44);
     expect(pixels(selector, 'height')).toBeGreaterThanOrEqual(44);
   });
@@ -198,6 +198,12 @@ describe('estándares móviles', () => {
     screens.push(() => {
       Object.assign(app.profileState, { isOpen: true, isLoading: false, profileData: { has_telegram: false, stats: { total_cortes: 1, total_mins: 300, total_flucs: 0 } } });
       app.render();
+    });
+    screens.push(() => { Object.assign(app.profileState, { isOpen: false }); state.confirmCancelOutage = true; app.render(); });
+    screens.push(() => { state.activeOutage = null; state.showStartTime = true; app.setCurrentTab('log'); });
+    screens.push(() => {
+      app.communityState.neighbors = { city: 'Cabudare', days: 7, outages: [{ start: '2026-06-15T14:00:00.000Z', end: '2026-06-15T19:00:00.000Z', zone: 'Norte', same_circuit: true }] };
+      app.setHistoryView('neighbors');
     });
     ['login', 'register'].forEach(tab => screens.push(() => { app.authState.currentUser = null; app.updateAuthState('activeTab', tab); }));
     let controls = 0;

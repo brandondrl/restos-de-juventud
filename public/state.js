@@ -30,6 +30,10 @@ var appState = {
     endIsNow:      true,
     endNotes:         '',
     confirmCancelOutage: false,
+    showStartTime:    false, // los campos de fecha y hora se abren solo si fue a otra hora
+    moodMissing:      false,
+    historyView:      'mine', // 'mine' | 'neighbors'
+    historyFilter:    'all',  // 'all' | 'corte' | 'fluctuacion'
     showManualForm:   false,
     manualDate:       getTodayDate(),
     manualStartTime:  '00:00',
@@ -79,7 +83,9 @@ var profileState = {
 var communityState = {
     isLoading: false,
     data:      null,
-    neighbors: null,
+    neighbors: null, // { city, days, outages }
+    neighborsAt: 0,
+    neighborsStatus: 'ok', // 'ok' | 'loading' | 'error'
 };
 
 var lastNotifiedHour = -1;

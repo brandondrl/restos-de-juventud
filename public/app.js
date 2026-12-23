@@ -91,7 +91,7 @@ function clearSession() {
         selectedMood: null, endNotes: '', manualNotes: '', showManualForm: false, editOutageId: null, editNotes: '', confirmDeleteId: null,
     });
     appState._cacheVersion++;
-    Object.assign(communityState, { data: null, neighbors: null });
+    Object.assign(communityState, { data: null, neighbors: null, neighborsStatus: 'ok' });
     Object.assign(profileState, { isOpen: false, profileData: null, telegramToken: null, confirmDelete: false });
 }
 
@@ -266,22 +266,43 @@ function chosenStart() {
     return appState.startIsNow ? new Date() : parseCaracasDateTime(appState.startDate, appState.startTime);
 }
 
+function useCurrentStartTime() {
+    appState.startIsNow = true;
+    appState.showStartTime = false;
+    syncClockFields();
+}
+
+const FUTURE_TOLERANCE_MS = 5 * 60000;
+const isFuture = date => date - Date.now() > FUTURE_TOLERANCE_MS;
+
+// Botones del panel: siempre con la hora actual.
+function startOutageNow()       { useCurrentStartTime(); return startOutage(); }
+function recordFluctuationNow() { useCurrentStartTime(); return recordFluctuation(); }
+
 async function startOutage() {
     const start = chosenStart();
     if (isNaN(start)) { showToast('Fecha u hora inválida', 'warn'); return; }
+    if (isFuture(start)) { showToast('Esa hora todavía no ha llegado. Revisa la fecha y la hora.', 'warn'); return; }
     const outage = { id: generateId(), start: start.toISOString() };
     await saveChange({
-        apply: () => { appState.activeOutage = outage; appState.startIsNow = true; appState.endIsNow = true; syncClockFields(); },
+        apply: () => { appState.activeOutage = outage; appState.endIsNow = true; useCurrentStartTime(); },
         send: () => http.post('/api/active', outage),
         success: 'Corte registrado',
         failure: 'No se pudo registrar el corte. Reintenta.',
     });
 }
 
+// El aviso sale junto a las caras y no solo en un mensaje que desaparece.
+function askForMood() {
+    appState.moodMissing = true;
+    render();
+    document.querySelector('.mood-picker')?.scrollIntoView({ block: 'center' });
+}
+
 async function endOutage() {
     const { activeOutage, selectedMood, endDate, endTime, endIsNow, endNotes } = appState;
     if (!activeOutage) return;
-    if (!selectedMood) { showToast('Selecciona cómo te sientes antes de registrar el regreso.', 'warn'); return; }
+    if (!selectedMood) { askForMood(); return; }
     const result = resolveReturnTime(activeOutage.start, { date: endDate, time: endTime, isNow: endIsNow });
     if (!result) { showToast('La hora de regreso debe ser posterior a la salida. Usa el botón "Ahora".', 'warn'); return; }
     if (result.crossesMidnight) {
@@ -326,21 +347,30 @@ async function recordFluctuation() {
     if (appState.activeOutage) { showToast('No es posible registrar una fluctuación mientras hay un corte activo.', 'warn'); return; }
     const at = chosenStart();
     if (isNaN(at)) { showToast('Fecha u hora inválida', 'warn'); return; }
+    if (isFuture(at)) { showToast('Esa hora todavía no ha llegado. Revisa la fecha y la hora.', 'warn'); return; }
     const fluctuation = { id: generateId(), start: at.toISOString(), end: at.toISOString(), duration_minutes: 0, type: 'fluctuacion' };
     await saveChange({
-        apply: () => { appState.outages = withOutage(fluctuation); appState.startIsNow = true; },
+        apply: () => { appState.outages = withOutage(fluctuation); useCurrentStartTime(); },
         send: () => http.post('/api/outages', fluctuation),
         success: 'Fluctuación registrada',
         failure: 'Error al registrar. Reintenta.',
     });
 }
 
+// Horas de un corte terminado, o null tras decir qué está mal. Dos horas iguales contarían como 24 h.
+function parsePastOutage(date, startTime, endTime) {
+    const parsed = startTime === endTime ? null : parseOutageDateTime(date, startTime, endTime);
+    if (!parsed) { showToast('Pon la hora en que se fue y la hora en que volvió.', 'warn'); return null; }
+    if (isFuture(parsed.end)) { showToast('Ese corte terminaría en el futuro. Revisa la fecha y las horas.', 'warn'); return null; }
+    return parsed;
+}
+
 async function saveManualOutage() {
     const { manualDate, manualStartTime, manualEndTime, manualNotes, selectedMood } = appState;
     if (!manualDate) { showToast('Completa todos los campos', 'warn'); return; }
-    if (!selectedMood) { showToast('Selecciona cómo te sientes antes de guardar.', 'warn'); return; }
-    const parsed = parseOutageDateTime(manualDate, manualStartTime, manualEndTime);
-    if (!parsed) { showToast('La hora de fin debe ser posterior al inicio', 'warn'); return; }
+    if (!selectedMood) { askForMood(); return; }
+    const parsed = parsePastOutage(manualDate, manualStartTime, manualEndTime);
+    if (!parsed) return;
     const outage = {
         id:               generateId(),
         start:            parsed.start.toISOString(),
@@ -510,12 +540,53 @@ async function refreshCommunity() {
     render();
 }
 
+const NEIGHBORS_FRESH_MS = 5 * 60000;
+
+async function refreshNeighbors() {
+    if (communityState.neighborsStatus === 'loading') return;
+    if (communityState.neighbors && Date.now() - communityState.neighborsAt < NEIGHBORS_FRESH_MS) return;
+    const session = sessionId;
+    communityState.neighborsStatus = 'loading';
+    render();
+    try {
+        const neighbors = await http.get('/api/community?view=history');
+        if (session !== sessionId) return;
+        Object.assign(communityState, { neighbors, neighborsAt: Date.now(), neighborsStatus: 'ok' });
+    } catch {
+        communityState.neighborsStatus = 'error';
+    }
+    render();
+}
+
+function setHistoryView(view) {
+    appState.historyView = view;
+    if (view === 'neighbors') refreshNeighbors();
+    render();
+}
+
+function setHistoryFilter(filter) { appState.historyFilter = filter; appState.historyPage = 1; render(); }
+
+function showNeighborHistory() { appState.historyView = 'neighbors'; setCurrentTab('history'); window.scrollTo(0, 0); }
+
+// Lleva las horas de un vecino al formulario: falta el ánimo y se pueden corregir antes de guardar.
+function copyNeighborOutage(startIso, endIso) {
+    const start = new Date(startIso);
+    Object.assign(appState, {
+        manualDate: caracasDateStr(start), manualStartTime: caracasTimeStr(start), manualEndTime: caracasTimeStr(new Date(endIso)),
+        manualNotes: '', selectedMood: null, showManualForm: true,
+    });
+    setCurrentTab('log');
+    document.getElementById('manual-card')?.scrollIntoView();
+}
+
 function setCurrentTab(tab) {
     appState.currentTab      = tab;
     appState.confirmDeleteId = null;
     appState.historyPage     = 1;
-    appState.startIsNow      = true;
-    syncClockFields();
+    appState.moodMissing     = false;
+    appState.confirmCancelOutage = false;
+    useCurrentStartTime();
+    if (tab === 'history' && appState.historyView === 'neighbors') refreshNeighbors();
     if (tab === 'community' && !communityState.data && !communityState.isLoading) refreshCommunity();
     render();
 }
@@ -570,8 +641,8 @@ function cancelEdit() { appState.editOutageId = null; render(); }
 
 async function saveEditOutage() {
     const { editOutageId, editDate, editStartTime, editEndTime, editMood, editNotes } = appState;
-    const parsed = parseOutageDateTime(editDate, editStartTime, editEndTime);
-    if (!parsed) { showToast('La hora de fin debe ser posterior al inicio', 'warn'); return; }
+    const parsed = parsePastOutage(editDate, editStartTime, editEndTime);
+    if (!parsed) return;
     const updated = {
         id: editOutageId,
         start: parsed.start.toISOString(),
@@ -699,6 +770,7 @@ async function unsubscribePush() {
 }
 
 function selectMood(value) {
+    if (appState.moodMissing) { appState.moodMissing = false; render(); }
     appState.selectedMood = appState.selectedMood === value ? null : value;
     document.querySelectorAll('.mood-btn').forEach(btn => {
         var val = parseInt(btn.dataset.moodValue, 10);

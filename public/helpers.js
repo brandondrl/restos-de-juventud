@@ -148,6 +148,10 @@ function resolveReturnTime(startIso, { date, time, isNow }, now = new Date()) {
     return end > start ? { end, crossesMidnight } : null;
 }
 
+function overlapMinutes(a, b) {
+    return (Math.min(new Date(a.end), new Date(b.end)) - Math.max(new Date(a.start), new Date(b.start))) / 60000;
+}
+
 function formatDate(isoString) {
     if (!isoString) return '';
     return caracasLocaleDateStr(new Date(isoString), 'es-ES', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' });

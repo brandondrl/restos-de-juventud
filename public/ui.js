@@ -11,8 +11,10 @@ function buildMoodPicker() {
             <div style="color:${labelColor}">${mood.label}</div>
         </button>`;
     }).join('');
-    return `<div style="margin-bottom:12px">
-        <div style="font-size:12px;color:var(--text2);margin-bottom:6px">¿Cómo te sientes con este corte?</div>
+    const isMissing = appState.moodMissing && !appState.selectedMood;
+    return `<div class="mood-picker" style="margin-bottom:12px">
+        <div class="hint">¿Cómo te sientes con este corte? Elige una cara.</div>
+        ${isMissing ? '<div class="field-error" role="alert">Falta elegir una cara para poder guardar.</div>' : ''}
         <div class="mood-row">${buttons}</div>
     </div>`;
 }
@@ -53,7 +55,7 @@ function buildMoodGauge(moodData) {
         ${segments}
         <line x1="${cx}" y1="${cy}" x2="${f(nx)}" y2="${f(ny)}" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
         <circle cx="${cx}" cy="${cy}" r="5" fill="white"/>
-        <text x="${cx}" y="117" text-anchor="middle" fill="white" font-size="24" font-weight="700" font-family="system-ui">${displayValue}</text>
+        <text x="${cx}" y="117" text-anchor="middle" fill="white" font-size="20" font-weight="700" font-family="system-ui">${displayValue}<tspan fill="var(--text2)" font-size="12" font-weight="400"> de 100</tspan></text>
         <text x="${cx}" y="134" text-anchor="middle" fill="${currentMood.color}" font-size="12" font-weight="600" font-family="system-ui">${currentMood.label} &middot; <tspan fill="var(--text2)" font-weight="400">${countLabel}</tspan></text>
     </svg>`;
 }
@@ -62,13 +64,13 @@ function buildConsecutiveOutageCard(outages) {
     const status = getConsecutiveOutageStatus(outages);
     if (!status) return '';
     const color = status.level === 'bajo' ? 'var(--grn-t)' : status.level === 'moderado' ? 'var(--amber2)' : 'var(--red-t)';
-    return `<div class="card" style="margin-bottom:12px">
-        <div class="slabel">RIESGO DE DOBLE CORTE</div>
+    return `<div class="card">
+        <h2 class="slabel">¿Se irá otra vez?</h2>
         <div style="display:flex;align-items:baseline;gap:8px">
             <span style="font-size:28px;font-weight:700;color:${color}">${status.percent}%</span>
-            <span style="font-size:12px;color:var(--text2)">de otro corte en las próximas ${status.hoursAhead}h</span>
+            <span class="hint" style="margin:0">de probabilidad de otro corte en las próximas ${status.hoursAhead} h</span>
         </div>
-        <div style="font-size:12px;color:var(--text3);margin-top:4px">Basado en ${status.sampleSize} intervalos entre cortes anteriores</div>
+        <div class="ssub">Según ${status.sampleSize} veces que se fue y volvió a irse</div>
     </div>`;
 }
 
@@ -101,15 +103,15 @@ function buildForecastDayToggle(selected) {
 
 // Margen de error y duración típica (mismas frases que el bot).
 function forecastDetailLines(forecast, dayOfWeek) {
-    const line = text => `<div style="font-size:12px;color:var(--text2);margin-top:2px">${text}</div>`;
+    const line = text => `<div class="hint" style="margin:4px 0 0">${text}</div>`;
     const margin = marginOfErrorText(forecast, dayOfWeek);
     const onset = onsetWindowText(forecast.onsetHint, forecast.peakHour);
     const range = durationRangeText(forecast.estimatedRange);
-    return (margin ? line(margin.charAt(0).toUpperCase() + margin.slice(1)) : '')
+    return (forecast.estimatedMinutes
+        ? line(`Suele durar <strong style="color:var(--text)">${formatDuration(forecast.estimatedMinutes)}</strong>${range ? ` (${range})` : ''}`)
+        : '')
         + (onset ? line(`Cuando se va a esa hora, suele ser ${onset}`) : '')
-        + (forecast.estimatedMinutes
-            ? line(`Duración típica: <strong style="color:var(--text)">${formatDuration(forecast.estimatedMinutes)}</strong>${range ? ` (${range})` : ''}`)
-            : '');
+        + (margin ? line(margin.charAt(0).toUpperCase() + margin.slice(1)) : '');
 }
 
 function forecastStatusHtml(forecast, color) {
@@ -227,7 +229,7 @@ function renderAuthScreen() {
                         onclick="togglePasswordVisibility('reset-pass')">${ICONS.eye}</button>
                 </div>
             </div>
-            <button class="bmain bdanger" onclick="resetPassword()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Guardando…' : 'Cambiar contraseña'}</button>
+            <button class="bmain bprimary" onclick="resetPassword()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Guardando…' : 'Cambiar contraseña'}</button>
         </div></main>`;
     }
     const isLoginTab  = authState.activeTab === 'login';
@@ -249,7 +251,7 @@ function renderAuthScreen() {
                     onclick="togglePasswordVisibility('login-pass')">${ICONS.eye}</button>
             </div>
         </div>
-        <button class="bmain bdanger" style="margin-top:4px" onclick="login()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Entrando…' : 'Entrar'}</button>`;
+        <button class="bmain bprimary" style="margin-top:4px" onclick="login()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Entrando…' : 'Entrar'}</button>`;
     const registerForm = `
         <div class="field"><label>Usuario</label>
             <input aria-label="Usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="mi_usuario" value="${escapeHtml(authState.registerForm.username)}"
@@ -272,8 +274,8 @@ function renderAuthScreen() {
                 ${buildZoneSelect('authState.registerForm.zone', authState.registerForm.zone)}
             </div>
         </div>
-        <button class="bmain bsuccess" onclick="register()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Creando cuenta…' : 'Crear cuenta'}</button>
-        <p class="auth-note">Tu actividad será visible en Comunidad si mantienes el perfil público.</p>`;
+        <button class="bmain bprimary" onclick="register()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Creando cuenta…' : 'Crear cuenta'}</button>
+        <p class="auth-note">Con el perfil público, tus vecinos ven las horas de tus cortes. Puedes hacerlo privado en tu perfil.</p>`;
     return `<main class="auth-wrap"><div class="auth-card">
         <div class="auth-logo">
             <svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:#f59e0b;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -306,6 +308,12 @@ function buildHeaderNote(now) {
         return `Sin conexión · datos ${isToday ? `de las ${caracasTimeStr(at)}` : `del ${caracasLocaleDateStr(at, 'es-ES', { day: 'numeric', month: 'short' })}`}`;
     }
     return caracasLocaleDateStr(now, 'es-ES', { weekday: 'short', day: 'numeric', month: 'long' });
+}
+
+// Solo se ve la primera vez que se entra en un teléfono: después la app abre con lo último guardado.
+function dataSkeleton() {
+    const block = height => `<div class="card" aria-hidden="true">${skEl('45%', '16px')}${skEl('100%', height, 'margin-top:10px')}</div>`;
+    return `<div role="status" class="hint">Cargando tus registros…</div>${block('106px')}${block('150px')}${block('230px')}${block('64px')}`;
 }
 
 function renderApp() {
@@ -348,11 +356,12 @@ function renderApp() {
     if (currentTab === 'predict')   tabContent = renderPredictTab(now, heatmap);
     if (currentTab === 'community') tabContent = renderCommunityTab(now);
     if (currentTab === 'history')   tabContent = renderHistoryTab(now);
+    if (appState.isLoading && ['dashboard', 'predict', 'history'].includes(currentTab)) tabContent = dataSkeleton();
     const profileOverlay = profileState.isOpen ? renderProfileOverlay() : '';
-    const activeBanner = activeOutage && currentTab !== 'log' ? `
+    const activeBanner = activeOutage && !['log', 'dashboard'].includes(currentTab) ? `
         <div class="active-banner">
-            <span>⚡ CORTE ACTIVO — ¿Ya regresó la luz?</span>
-            <button onclick="setCurrentTab('log')">Registrar →</button>
+            <span>⚡ Tienes un corte abierto. ¿Ya volvió la luz?</span>
+            <button onclick="setCurrentTab('log')">Sí, volvió</button>
         </div>` : '';
     const sessionBanner = authState.sessionExpired
         ? `<div style="background:var(--red-bg);border:1px solid var(--red-bd);color:var(--red-t);padding:8px 12px;font-size:13px;text-align:center">Sesión expirada. <a href="/" style="color:var(--red-t);font-weight:600">Cierra sesión</a> y vuelve a entrar.</div>`
@@ -382,66 +391,25 @@ function renderApp() {
         ${profileOverlay}`;
 }
 
-function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions, forecast, minutesWithoutPower) {
-    if (appState.isLoading) {
-        const dayName      = DAYS_FULL[caracasGetDay(now)].toUpperCase();
-        const tomorrow     = new Date(now.getTime() + 86400000);
-        const tomorrowName = DAYS_FULL[caracasGetDay(tomorrow)].toUpperCase();
-        return `
-            <div class="forecast-card" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-                <div>
-                    <div class="slabel">PRONÓSTICO — ${dayName}</div>
-                    ${skEl('100%','20px')}${skEl('80%','16px','margin-top:6px')}${skEl('60%','16px','margin-top:6px')}
-                </div>
-                <div style="border-left:1px solid var(--border);padding-left:16px">
-                    <div class="slabel">MAÑANA — ${tomorrowName}</div>
-                    ${skEl('90%','18px')}${skEl('70%','16px','margin-top:6px')}
-                </div>
-            </div>
-            <div class="card" style="margin-bottom:12px">
-                <div class="slabel">RIESGO DE DOBLE CORTE</div>
-                <div style="display:flex;align-items:baseline;gap:8px">
-                    ${skEl('50px','28px')}${skEl('200px','16px')}
-                </div>
-                <div style="margin-top:4px">${skEl('180px','14px')}</div>
-            </div>
-            <div class="sgrid">
-                ${[1,2,3,4].map(() =>
-                    `<div class="scard">${skEl('60%','24px')}${skEl('50%','16px','margin-top:4px')}${skEl('40%','14px','margin-top:2px')}</div>`
-                ).join('')}
-            </div>
-            <div class="card card-ora" style="margin-bottom:12px">
-                <div class="slabel" style="color:var(--ora-t)">FLUCTUACIONES</div>
-                <div class="sgrid3">
-                    ${[1,2,3].map(() =>
-                        `<div class="scard">${skEl('40%','24px')}${skEl('50%','16px','margin-top:4px')}</div>`
-                    ).join('')}
-                </div>
-            </div>
-            <div class="rgrid">
-                ${['CORTE MÁS LARGO','DÍA MÁS AFECTADO','HORA PICO HISTÓRICA'].map(label =>
-                    '<div class="rcard">' +
-                        '<div class="slabel">' + label + '</div>' +
-                        skEl(label === 'HORA PICO HISTÓRICA' ? '50px' : '80px', '22px', 'margin-top:5px') +
-                        skEl('100%','16px','margin-top:3px') +
-                    '</div>'
-                ).join('')}
-            </div>
-            <div class="card" style="margin-bottom:12px">
-                <div class="slabel">ÍNDICE DE ÁNIMO ANTE CORTES</div>
-                <div style="display:flex;flex-direction:column;align-items:center;padding:12px 0">
-                    ${skEl('150px','150px','border-radius:50%')}
-                    ${skEl('120px','16px','margin-top:12px')}
-                </div>
-            </div>
-            <div class="disclaimer">Herramienta independiente de uso personal. Los datos registrados son exclusivamente tuyos, cifrados en la base de datos y no se cruzan con ningún otro registro. Esta app no pertenece a ningún estudio sociológico, institución ni entidad gubernamental.</div>
-            <div class="disclaimer" style="margin-top:8px;text-align:center">
-                ¿Prefieres registrar desde el teléfono? Usa el bot de Telegram:
-                <a href="https://t.me/RestosDeJuventudBot" target="_blank" style="color:var(--amber);text-decoration:none;font-weight:600">@RestosDeJuventudBot</a>
-            </div>
-            <button class="fab fab-on" aria-label="Registrar" onclick="setCurrentTab('log')">${ICONS.plus}</button>`;
+// Lo más usado, a un toque y arriba del todo.
+function buildQuickActions(minutesWithoutPower) {
+    const { activeOutage, _saving } = appState;
+    if (activeOutage) {
+        return `<div class="card card-red">
+            <div class="al">Sin luz desde las ${formatTime(activeOutage.start)}</div>
+            <div class="ad">${formatDuration(minutesWithoutPower)} sin luz</div>
+            <button class="bmain bsuccess" style="margin-top:12px" onclick="setCurrentTab('log')" ${_saving ? 'disabled' : ''}>${ICONS.bulb}${_saving ? 'Guardando…' : 'Volvió la luz'}</button>
+        </div>`;
     }
-    const dayName          = DAYS_FULL[caracasGetDay(now)].toUpperCase();
+    return `<div class="quick-actions">
+        <button class="bmain bdanger" onclick="startOutageNow()" ${_saving ? 'disabled' : ''}>${ICONS.boltOff}${_saving ? 'Guardando…' : 'Se fue la luz'}</button>
+        <button class="bmain borange" onclick="recordFluctuationNow()" ${_saving ? 'disabled' : ''}>${ICONS.zap}Fluctuación</button>
+        <button class="blink" onclick="setCurrentTab('log')">¿Fue a otra hora? Cámbiala aquí</button>
+    </div>`;
+}
+
+function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions, forecast, minutesWithoutPower) {
+    const dayName          = DAYS_FULL[caracasGetDay(now)].toLowerCase();
     const tomorrowForecast = cachedTomorrowForecast(heatmap, now);
     let forecastContent;
     if (forecast.type === 'nodata') {
@@ -472,49 +440,40 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
         forecastContent = `
             <div style="font-size:15px;font-weight:600;margin-bottom:6px">${escapeHtml(forecast.message)}</div>
             <div style="font-size:12px;color:${levelColor};margin-bottom:2px">
-                Hora de más riesgo: ${padZero(forecast.peakHour)}:00 &middot; ${forecast.peakPercent}% &middot; riesgo ${forecast.peakLevel}
+                Hora de más riesgo: ${padZero(forecast.peakHour)}:00 (${forecast.peakPercent}%, riesgo ${forecast.peakLevel})
             </div>
             ${forecastDetailLines(forecast, caracasGetDay(now))}`;
     }
     const typical = appState._cachedTypical;
+    const outageCount = n => `${n} corte${n !== 1 ? 's' : ''}`;
     const statCards = [
-        { label: 'Esta semana', value: formatDuration(statistics.weekMinutes),  sub: `${statistics.weekCount} cortes` },
-        { label: 'Este mes',    value: formatDuration(statistics.monthMinutes), sub: `${statistics.monthCount} cortes` },
-        { label: 'Este año',    value: formatDuration(statistics.yearMinutes),  sub: `${statistics.yearCount} cortes` },
-        { label: 'Por corte',   value: typical ? formatDuration(typical.minutes) : '—', sub: 'típico · 30 días' },
+        { label: 'Esta semana', value: formatDuration(statistics.weekMinutes),  sub: outageCount(statistics.weekCount) },
+        { label: 'Este mes',    value: formatDuration(statistics.monthMinutes), sub: outageCount(statistics.monthCount) },
+        { label: 'Este año',    value: formatDuration(statistics.yearMinutes),  sub: outageCount(statistics.yearCount) },
+        { label: 'Lo que suele durar', value: typical ? formatDuration(typical.minutes) : '—', sub: 'por corte, últimos 30 días' },
     ];
     const statsGrid = statCards.map(c =>
-        `<div class="scard"><div class="sval">${c.value}</div><div class="slb">${c.label}</div><div class="ssub">${c.sub}</div></div>`
+        `<div class="scard"><div class="slb">${c.label}</div><div class="sval">${c.value}</div><div class="ssub">${c.sub}</div></div>`
     ).join('');
     const fluctCards = [
-        { label: 'Hoy',    value: statistics.fluctuationsToday },
-        { label: 'Semana', value: statistics.fluctuationsThisWeek },
-        { label: 'Mes',    value: statistics.fluctuationsThisMonth },
+        { label: 'Hoy',         value: statistics.fluctuationsToday },
+        { label: 'Esta semana', value: statistics.fluctuationsThisWeek },
+        { label: 'Este mes',    value: statistics.fluctuationsThisMonth },
     ];
     const fluctGrid = fluctCards.map(c =>
-        `<div class="scard"><div class="sval-ora">${c.value}</div><div class="slb">${c.label}</div></div>`
+        `<div class="stat-cell"><div class="slb">${c.label}</div><div class="sval-ora">${c.value}</div></div>`
     ).join('');
-    let recordCards = '';
-    if (statistics.longestOutage || statistics.worstDay || statistics.peakHour !== null) {
-        const longestCard = statistics.longestOutage ? `<div class="rcard">
-            <div class="slabel">CORTE MÁS LARGO</div>
-            <div class="rval">${formatDuration(statistics.longestOutage.duration_minutes)}</div>
-            <div class="rsub">${formatDate(statistics.longestOutage.start)} &middot; ${formatTime(statistics.longestOutage.start)}&ndash;${formatTime(statistics.longestOutage.end)}</div>
-        </div>` : '';
-        const worstDayCard = statistics.worstDay ? `<div class="rcard">
-            <div class="slabel">DÍA MÁS AFECTADO</div>
-            <div class="rval" style="font-size:17px">${caracasLocaleDateStr(statistics.worstDay.date, 'es-ES', { weekday: 'long', day: 'numeric', month: 'short' })}</div>
-            <div class="rsub" style="color:var(--amber2)">${formatDuration(statistics.worstDay.minutes)} &middot; ${statistics.worstDay.count} cortes</div>
-        </div>` : '';
-        const peakHourCard = statistics.peakHour !== null ? `<div class="rcard">
-            <div class="slabel">HORA PICO HISTÓRICA</div>
-            <div class="rval">${padZero(statistics.peakHour)}:00</div>
-            <div class="rsub">más cortes registrados</div>
-        </div>` : '';
-        recordCards = `<div class="rgrid">${longestCard}${worstDayCard}${peakHourCard}</div>`;
-    }
+    const recordRow = (label, value, detail) =>
+        `<div class="record-row"><div><div>${label}</div><div class="ssub">${detail}</div></div><strong>${value}</strong></div>`;
+    const { longestOutage, worstDay, peakHour } = statistics;
+    const recordRows = (longestOutage ? recordRow('Corte más largo', formatDuration(longestOutage.duration_minutes),
+        `${formatDate(longestOutage.start)}, ${formatTime(longestOutage.start)} – ${formatTime(longestOutage.end)}`) : '')
+        + (worstDay ? recordRow('Día con más horas sin luz', formatDuration(worstDay.minutes),
+            `${caracasLocaleDateStr(worstDay.date, 'es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, ${outageCount(worstDay.count)}`) : '')
+        + (peakHour !== null ? recordRow('Hora en que más se va', `${padZero(peakHour)}:00`, 'en todo tu historial') : '');
+    const recordCards = recordRows ? `<div class="card"><h2 class="slabel">Tus récords</h2>${recordRows}</div>` : '';
     const tomorrow     = new Date(now.getTime() + 86400000);
-    const tomorrowName = DAYS_FULL[caracasGetDay(tomorrow)].toUpperCase();
+    const tomorrowName = DAYS_FULL[caracasGetDay(tomorrow)].toLowerCase();
     let hourlyBars = '';
     if (heatmap) {
         const isTomorrowView = appState.forecastDay === 'tomorrow';
@@ -525,16 +484,14 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
                 Ahora (${padZero(caracasGetHours(now))}:00):
                 <span style="font-weight:600;color:${riskColor(currentProb)}">${riskLabel(currentProb, currentSlot.confidence)}${confidenceInfo}</span>
             </div>`;
-        hourlyBars = `<div class="card card-last">
+        hourlyBars = `<div class="card">
             ${buildForecastDayToggle(appState.forecastDay)}
-            <div class="slabel">${isTomorrowView ? `MAÑANA — ${tomorrowName}` : 'DETALLE POR HORA — HOY'}</div>
+            <h2 class="slabel">Hora por hora: ${isTomorrowView ? `mañana, ${tomorrowName}` : `hoy, ${dayName}`}</h2>
+            <div class="hint">Más alto = más probable estar sin luz. Toca la gráfica para ver cada hora.</div>
             <div class="chart-wrap">${buildRiskCurve(heatmap, now, appState.forecastDay)}</div>
             ${isTomorrowView ? buildTomorrowSummary(tomorrowForecast, tomorrowDayOfWeek(now)) : nowLine}
         </div>`;
     }
-    const emptyState     = appState.outages.length === 0
-        ? `<div class="empty">${ICONS.plugOff}<p>Sin registros. Toca + para comenzar.</p></div>` : '';
-    const floatingButton = `<button class="fab ${appState.activeOutage ? 'fab-off' : 'fab-on'}" aria-label="${appState.activeOutage ? 'Registrar regreso de la luz' : 'Registrar corte o fluctuación'}" onclick="setCurrentTab('log')">${appState.activeOutage ? ICONS.bulb : ICONS.plus}</button>`;
     let tomorrowContent;
     if (!tomorrowForecast) {
         tomorrowContent = `<div style="font-size:12px;color:var(--text3)">Sin datos suficientes.</div>`;
@@ -543,41 +500,39 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
     } else {
         const tmLevelColor = tomorrowForecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
         tomorrowContent = `
-            <div style="font-size:13px;font-weight:600;margin-bottom:4px">${tomorrowForecast.ranges}</div>
-            <div style="font-size:12px;color:${tmLevelColor}">${padZero(tomorrowForecast.peakHour)}:00 &middot; ${tomorrowForecast.peakPercent}% &middot; ${tomorrowForecast.peakLevel}</div>`;
+            <div style="font-size:15px;font-weight:600;margin-bottom:4px">Riesgo entre las ${tomorrowForecast.ranges}</div>
+            <div style="font-size:12px;color:${tmLevelColor}">Hora de más riesgo: ${padZero(tomorrowForecast.peakHour)}:00 (${tomorrowForecast.peakPercent}%, riesgo ${tomorrowForecast.peakLevel})</div>`;
     }
     return `
-        <div class="forecast-card" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-            <div>
-                <div class="slabel">PRONÓSTICO — ${dayName}</div>
-                ${forecastContent}
-            </div>
-            <div style="border-left:1px solid var(--border);padding-left:16px">
-                <div class="slabel">MAÑANA — ${tomorrowName}</div>
+        ${buildQuickActions(minutesWithoutPower)}
+        <div class="forecast-card">
+            <h2 class="slabel">Hoy, ${dayName}</h2>
+            ${forecastContent}
+            <div class="forecast-tomorrow">
+                <h2 class="slabel">Mañana, ${tomorrowName}</h2>
                 ${tomorrowContent}
             </div>
         </div>
+        ${hourlyBars}
         ${buildConsecutiveOutageCard(appState.outages)}
+        <h2 class="slabel section-title">Tiempo sin luz</h2>
         <div class="sgrid">${statsGrid}</div>
-        <div class="card card-ora" style="margin-bottom:12px">
-            <div class="slabel" style="color:var(--ora-t)">FLUCTUACIONES</div>
+        <div class="card card-ora">
+            <h2 class="slabel" style="color:var(--ora-t)">Fluctuaciones</h2>
             <div class="sgrid3">${fluctGrid}</div>
         </div>
         ${recordCards}
-        <div class="card" style="margin-bottom:12px">
-            <div class="slabel">ÍNDICE DE ÁNIMO ANTE CORTES</div>
+        <div class="card">
+            <h2 class="slabel">Tu ánimo con los cortes</h2>
             ${buildMoodGauge(moodData)}
         </div>
-        ${hourlyBars}
-        ${emptyState}
         <div class="disclaimer">
-            Herramienta independiente de uso personal. Los datos registrados son exclusivamente tuyos, cifrados en la base de datos y no se cruzan con ningún otro registro. Esta app no pertenece a ningún estudio sociológico, institución ni entidad gubernamental.
+            Herramienta independiente de uso personal, sin relación con ninguna institución ni entidad gubernamental. Tu historial solo lo ves tú. Si tu perfil es público, tus vecinos ven a qué hora se te fue y te volvió la luz; tu usuario solo aparece mientras tienes un corte abierto.
         </div>
         <div class="disclaimer" style="margin-top:8px;text-align:center">
-            ¿Prefieres registrar desde el teléfono? Usa el bot de Telegram:
-            <a href="https://t.me/RestosDeJuventudBot" target="_blank" style="color:var(--amber);text-decoration:none;font-weight:600">@RestosDeJuventudBot</a>
-        </div>
-        ${floatingButton}`;
+            ¿Prefieres Telegram? Registra los cortes con
+            <a href="https://t.me/RestosDeJuventudBot" target="_blank" style="color:var(--amber);font-weight:600">@RestosDeJuventudBot</a>
+        </div>`;
 }
 
 // Cuánto falta para que vuelva la luz, según los cortes recientes que ya duraron más que este.
@@ -596,15 +551,15 @@ function buildReturnCard(minutesWithoutPower) {
         </div>`;
     }).join('') : '';
     const estimateHtml = estimate
-        ? `<div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600;letter-spacing:.05em">PROBABILIDAD DE QUE VUELVA EN LOS PRÓXIMOS</div>
+        ? `<div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600">Probabilidad de que vuelva en los próximos</div>
            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
            <div style="font-size:12px;color:var(--text3);line-height:1.5">Suele volver en unas ${formatDuration(estimate.remainingMinutes)}. Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>`
         : `<div style="font-size:12px;color:var(--text2)">Ya duró más que casi todos tus cortes recientes: no hay con qué estimar cuándo vuelve.</div>`;
-    return `<div class="card" style="margin-bottom:12px">
-        <div class="slabel">ESTIMACIÓN DE RETORNO</div>
+    return `<div class="card">
+        <h2 class="slabel">¿Cuándo volverá?</h2>
         <div style="margin-bottom:10px">
             <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:5px">
-                <span>${overdue ? '⚠ Superó la duración típica' : 'Tiempo actual vs. duración típica'}</span>
+                <span>${overdue ? '⚠ Ya duró más de lo normal' : 'Lleva / suele durar'}</span>
                 <span style="color:${overdue ? 'var(--red-t)' : 'var(--text2)'}">${formatDuration(minutesWithoutPower)} / ~${formatDuration(typical.minutes)}</span>
             </div>
             <div style="height:8px;background:var(--bg3);border-radius:4px;overflow:hidden">
@@ -616,21 +571,45 @@ function buildReturnCard(minutesWithoutPower) {
 }
 
 function renderLogTab(minutesWithoutPower) {
-    const { activeOutage, startDate, startTime, endDate, endTime, showManualForm, manualDate, manualStartTime, manualEndTime } = appState;
-    const startCard = `<div class="card card-red">
-        <div class="slabel">REGISTRAR SALIDA DE LUZ</div>
-        <div class="trow">
-            <div class="ff"><label>Fecha</label><input aria-label="Fecha" type="date" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
+    return (appState.activeOutage ? buildEndCard(minutesWithoutPower) + buildReturnCard(minutesWithoutPower) : buildStartCard())
+        + buildManualCard();
+}
+
+function buildStartCard() {
+    const { startDate, startTime, startIsNow, showStartTime, _saving } = appState;
+    const atTime = startIsNow ? '' : ` a las ${startTime}`;
+    const timeFields = showStartTime
+        ? `<div class="trow">
+            <div class="ff"><label>Fecha</label><input aria-label="Fecha" type="date" max="${getTodayDate()}" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
             <div class="ff"><label>Hora</label>${buildTimePicker('startTime', startTime)}</div>
         </div>
-        <button class="bmain bdanger" onclick="startOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? ICONS.clock + 'Guardando…' : ICONS.boltOff + 'Se fue la luz'}</button>
+        <button class="bnow" style="margin-bottom:12px" onclick="useCurrentStartTime()">${ICONS.clock}Usar la hora actual</button>`
+        : `<div class="time-now"><span>Se guarda con la hora actual: <strong>${startTime}</strong></span>
+            <button class="bnow" onclick="appState.showStartTime = true; render()">${ICONS.clock}Cambiar hora</button></div>`;
+    return `<div class="card">
+        <h2 class="slabel">¿Qué pasó?</h2>
+        ${timeFields}
+        <button class="bmain bdanger" onclick="startOutage()" ${_saving ? 'disabled' : ''}>${_saving ? ICONS.clock + 'Guardando…' : `${ICONS.boltOff}Se fue la luz${atTime}`}</button>
+        <button class="bmain borange" style="margin-top:12px" onclick="recordFluctuation()" ${_saving ? 'disabled' : ''}>${_saving ? ICONS.clock + 'Guardando…' : `${ICONS.zap}Fluctuación${atTime}`}</button>
+        <div class="hint" style="margin:8px 0 0">Fluctuación: un bajón, pico o microcorte de menos de 1 minuto.</div>
     </div>`;
-    const endCard = `<div class="card card-red">
+}
+
+function buildEndCard(minutesWithoutPower) {
+    const { activeOutage, endDate, endTime, confirmCancelOutage, _saving } = appState;
+    const cancelControls = confirmCancelOutage
+        ? `<div class="confirm-row"><span>¿Descartar este corte? No quedará en tu historial.</span>
+            <div class="hactions">
+                <button class="byes" onclick="cancelOutage()" ${_saving ? 'disabled' : ''}>Sí, descartar</button>
+                <button class="bno" onclick="appState.confirmCancelOutage = false; render()">No</button>
+            </div></div>`
+        : `<button class="blink" onclick="appState.confirmCancelOutage = true; render()">Fue un error: descartar este corte</button>`;
+    return `<div class="card card-red">
         <div class="abanner">
-            <div class="al">Corte activo desde las ${formatTime(activeOutage ? activeOutage.start : '')}</div>
+            <div class="al">Corte activo desde las ${formatTime(activeOutage.start)}</div>
             <div class="ad">${formatDuration(minutesWithoutPower)} sin luz</div>
         </div>
-        <div class="slabel">REGISTRAR REGRESO DE LUZ</div>
+        <h2 class="slabel">¿Cuándo volvió la luz?</h2>
         <div class="trow-now">
             <div class="ff input-fecha">
                 <label>Fecha</label>
@@ -647,53 +626,36 @@ function renderLogTab(minutesWithoutPower) {
         ${buildMoodPicker()}
         <textarea class="notes-input" aria-label="Nota opcional" maxlength="120" placeholder="Nota opcional..."
             oninput="appState.endNotes = this.value">${escapeHtml(appState.endNotes)}</textarea>
-        <button class="bmain bsuccess" style="margin-top:10px" onclick="endOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? ICONS.clock + 'Guardando…' : ICONS.bulb + 'Volvió la luz'}</button>
+        <button class="bmain bsuccess" style="margin-top:10px" onclick="endOutage()" ${_saving ? 'disabled' : ''}>${_saving ? ICONS.clock + 'Guardando…' : ICONS.bulb + 'Volvió la luz'}</button>
+        ${cancelControls}
+        <div class="hint" style="margin:0">Las fluctuaciones se registran cuando hay luz.</div>
     </div>`;
-    let survivalCard = '';
-    if (activeOutage) {
-        survivalCard = buildReturnCard(minutesWithoutPower);
-    }
-    const fluctuationDisabled = !!activeOutage;
-    const disabledWarning = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(239,68,68,.1);border-radius:var(--rs);margin-bottom:10px;font-size:13px;color:var(--red-t)">
-        <svg viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;flex-shrink:0"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        No se pueden registrar fluctuaciones con un corte activo.
-    </div>`;
-    const fluctuationFields = `<p style="font-size:13px;color:var(--text2);margin-bottom:10px">Bajón, pico o microcorte que disparó el protector (&lt;1 min).</p>
-        <div class="trow">
-            <div class="ff"><label>Fecha</label><input aria-label="Fecha" type="date" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
-            <div class="ff"><label>Hora</label>${buildTimePicker('startTime', startTime)}</div>
-        </div>`;
-    const fluctuationCard = `<div class="card card-ora" style="${fluctuationDisabled ? 'opacity:.6' : ''}">
-        <div class="slabel" style="color:var(--ora-t)">REGISTRAR FLUCTUACIÓN</div>
-        ${fluctuationDisabled ? disabledWarning : fluctuationFields}
-        <button class="bmain borange" onclick="recordFluctuation()" ${fluctuationDisabled || appState._saving ? 'disabled' : ''}>${ICONS.zap}${appState._saving && !fluctuationDisabled ? 'Guardando…' : 'Registrar fluctuación'}</button>
-    </div>`;
-    let manualFormContent = '';
+}
+
+function buildManualCard() {
+    const { showManualForm, manualDate, manualStartTime, manualEndTime, _saving } = appState;
+    let form = `<button class="blink" onclick="showNeighborHistory()">¿No recuerdas la hora? Mira los cortes de tus vecinos</button>`;
     if (showManualForm) {
-        const manualStart     = new Date(`${manualDate}T${manualStartTime}`);
-        const manualEnd       = new Date(`${manualDate}T${manualEndTime}`);
-        const duration        = !isNaN(manualStart) && !isNaN(manualEnd) ? (manualEnd - manualStart) / 60000 : 0;
-        const durationPreview = duration > 0
-            ? `<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Duración: ${formatDuration(duration)}</div>` : '';
-        manualFormContent = `<div style="margin-top:14px">
-            <div class="trow3">
-                <div class="field" style="margin:0"><label>Fecha</label><input aria-label="Fecha" type="date" value="${manualDate}" onchange="updateAppState('manualDate', this.value)"></div>
-                <div class="field" style="margin:0"><label>Inicio</label>${buildTimePicker('manualStartTime', manualStartTime)}</div>
-                <div class="field" style="margin:0"><label>Fin</label>${buildTimePicker('manualEndTime', manualEndTime)}</div>
+        const parsed  = manualStartTime !== manualEndTime && parseOutageDateTime(manualDate, manualStartTime, manualEndTime);
+        const nextDay = parsed && caracasDateStr(parsed.end) !== manualDate;
+        const preview = parsed
+            ? `Duró ${formatDuration(parsed.durationMinutes)}${nextDay ? ' y terminó al día siguiente' : ''}.`
+            : 'Pon la hora en que se fue y la hora en que volvió.';
+        form += `<div class="trow3" style="margin-top:8px">
+                <div class="field" style="margin:0"><label>Fecha en que se fue</label><input aria-label="Fecha en que se fue" type="date" max="${getTodayDate()}" value="${manualDate}" onchange="updateAppState('manualDate', this.value)"></div>
+                <div class="field" style="margin:0"><label>Se fue</label>${buildTimePicker('manualStartTime', manualStartTime)}</div>
+                <div class="field" style="margin:0"><label>Volvió</label>${buildTimePicker('manualEndTime', manualEndTime)}</div>
             </div>
-            ${durationPreview}
+            <div class="hint">${preview}</div>
             ${buildMoodPicker()}
             <textarea class="notes-input" aria-label="Nota opcional" maxlength="120" placeholder="Nota opcional..."
                 oninput="appState.manualNotes = this.value">${escapeHtml(appState.manualNotes)}</textarea>
-            <button class="bsm" style="margin-top:10px" onclick="saveManualOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Guardando…' : 'Guardar'}</button>
-        </div>`;
+            <button class="bmain bprimary" style="margin-top:10px" onclick="saveManualOutage()" ${_saving ? 'disabled' : ''}>${_saving ? 'Guardando…' : 'Guardar corte pasado'}</button>`;
     }
-    const toggleIcon = showManualForm ? ICONS.chevUp : ICONS.chevDown;
-    const manualCard = `<div class="card card-last">
-        <button class="bghost" onclick="appState.showManualForm = !appState.showManualForm; render()">${toggleIcon}Registrar corte pasado completo</button>
-        ${manualFormContent}
+    return `<div class="card card-last" id="manual-card">
+        <button class="bghost" aria-expanded="${showManualForm}" onclick="appState.showManualForm = !appState.showManualForm; render()">${showManualForm ? ICONS.chevUp : ICONS.chevDown}Anotar un corte que ya pasó</button>
+        ${form}
     </div>`;
-    return (activeOutage ? endCard : startCard) + survivalCard + fluctuationCard + manualCard;
 }
 
 function renderPredictTab(now, heatmap) {
@@ -702,7 +664,7 @@ function renderPredictTab(now, heatmap) {
     }
     const isTomorrowView = appState.forecastDay === 'tomorrow';
     const shownDay = isTomorrowView ? tomorrowDayOfWeek(now) : caracasGetDay(now);
-    const dayName  = DAYS_FULL[shownDay].toUpperCase();
+    const dayName  = DAYS_FULL[shownDay].toLowerCase();
     // Las 24 horas: los cortes de madrugada (00–04) también se ven, igual que en la curva y el mapa.
     const hourRows = getDayPredictions(heatmap, shownDay)
         .map(({ hour, adjusted: prob, confidence, level }) => {
@@ -721,13 +683,15 @@ function renderPredictTab(now, heatmap) {
     }));
     return `<div class="card">
         ${buildForecastDayToggle(appState.forecastDay)}
-        <div class="slabel">${isTomorrowView ? 'MAÑANA' : 'HOY'} — ${dayName} — RIESGO POR HORA</div>
+        <h2 class="slabel">${isTomorrowView ? 'Mañana' : 'Hoy'}, ${dayName}</h2>
+        <div class="hint">Probabilidad de estar sin luz a cada hora.</div>
         ${hourRows}
     </div>
     <div class="card card-last">
-        <div class="slabel">MAPA DE CALOR SEMANAL</div>
+        <h2 class="slabel">Tu semana típica</h2>
+        <div class="hint">Más rojo = más probable. Toca un cuadro para ver el detalle.</div>
         <div class="chart-wrap">${weeklyGrid}</div>
-        <div class="infobox">Solo cortes alimentan el modelo. El modelo aprende de los últimos 4 meses y da más peso a las últimas semanas.</div>
+        <div class="infobox">Se calcula con tus cortes de los últimos 4 meses (las fluctuaciones no cuentan) y pesan más las últimas semanas.</div>
     </div>`;
 }
 
@@ -743,8 +707,62 @@ function communitySkeleton() {
     '<button class="bmore" disabled>&#8635; Cargando...</button>';
 }
 
+// Cortes de una zona con sus horas exactas. `action` añade algo al final de cada uno.
+function buildZoneBlock(zone, outages, action = () => '') {
+    const minutesOf = o => (new Date(o.end) - new Date(o.start)) / 60000;
+    const items = outages.map(o => `<div class="community-outage-item">
+            <span class="community-outage-time">${formatTime(o.start)} – ${formatTime(o.end)}</span>
+            <span class="community-outage-dur">${formatDuration(minutesOf(o))}</span>
+            ${action(o)}
+        </div>`).join('');
+    return `<div class="community-zone-block">
+        <div class="community-zone-header">
+            <span class="community-zone-name">${escapeHtml(zone || 'Sin zona')}</span>
+            <span class="community-zone-summary">${outages.length} corte${outages.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div class="community-outage-list">${items}</div>
+    </div>`;
+}
+
+function neighborDayLabel(date, now) {
+    if (date === caracasDateStr(now)) return 'Hoy';
+    const label = caracasLocaleDateStr(new Date(`${date}T12:00:00-04:00`), 'es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    return date === caracasDateStr(new Date(now - DAY_MS)) ? `Ayer, ${label}` : label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+// Los cortes de los últimos días en mi ciudad, para anotar con la hora exacta uno que olvidé.
+function renderNeighborHistory(now) {
+    const { neighbors, neighborsStatus } = communityState;
+    if (!neighbors && neighborsStatus === 'loading') return communitySkeleton();
+    if (!neighbors) {
+        return `<div class="empty">${ICONS.users}<p>No se pudieron cargar los cortes de tus vecinos.</p>
+            <button class="bmore" onclick="refreshNeighbors()">Reintentar</button></div>`;
+    }
+    if (!neighbors.city) {
+        return `<div class="empty">${ICONS.users}<p>Pon tu ciudad en tu perfil para ver los cortes de tus vecinos.</p>
+            <button class="bmore" onclick="openProfile()">Abrir mi perfil</button></div>`;
+    }
+    const mine = appState.outages.filter(o => o.end && (o.type || 'corte') === 'corte');
+    const isMine = o => mine.some(own => overlapMinutes(own, o) > 5)
+        || Boolean(appState.activeOutage && new Date(appState.activeOutage.start) < new Date(o.end));
+    const action = o => `${o.same_circuit ? '<span class="tag tag-same">Se te va a la vez</span>' : ''}
+        ${isMine(o) ? '<span class="neighbor-done">✓ Ya lo tienes</span>' : `<button class="bnow" onclick="copyNeighborOutage('${escapeHtml(o.start)}', '${escapeHtml(o.end)}')">Anotar</button>`}`;
+    const byDay = {};
+    neighbors.outages.forEach(o => { const day = caracasDateStr(new Date(o.start)); (byDay[day] = byDay[day] || []).push(o); });
+    const days = Array.from({ length: neighbors.days + 1 }, (_, i) => caracasDateStr(new Date(now - i * DAY_MS)));
+    const cards = days.map(day => {
+        const outages = byDay[day] || [];
+        const zones = [...new Set(outages.map(o => o.zone))].sort();
+        const content = outages.length
+            ? zones.map(zone => buildZoneBlock(zone, outages.filter(o => o.zone === zone), action)).join('')
+            : '<div class="hint" style="margin:0">Ningún vecino registró cortes.</div>';
+        return `<div class="card"><h2 class="slabel">${neighborDayLabel(day, now)}</h2>${content}</div>`;
+    }).join('');
+    return `<div class="hint">Cortes de perfiles públicos en ${escapeHtml(neighbors.city)}, con su hora exacta. Toca “Anotar” para copiar uno a tu historial.</div>${cards}`;
+}
+
 function renderCommunityTab(now) {
-    if (communityState.isLoading) return communitySkeleton();
+    if (!communityState.data && communityState.isLoading) return communitySkeleton();
     if (!communityState.data) {
         return `<div class="empty">${ICONS.users}<p>No se pudo cargar Comunidad.</p>
             <button class="bmore" onclick="refreshCommunity()">Reintentar</button></div>`;
@@ -773,7 +791,7 @@ function renderCommunityTab(now) {
                 </div>
             </div>`;
         }).join('');
-        activeUsersCard = `<div class="card" style="margin-bottom:12px"><div class="slabel">SIN LUZ AHORA</div>${userRows}</div>`;
+        activeUsersCard = `<div class="card" style="margin-bottom:12px"><h2 class="slabel">Sin luz ahora</h2>${userRows}</div>`;
     } else {
         activeUsersCard = `<div class="card card-grn" style="margin-bottom:12px"><div style="font-size:14px;color:var(--grn-t)">&#10003; Nadie sin luz ahora mismo.</div></div>`;
     }
@@ -798,34 +816,28 @@ function renderCommunityTab(now) {
             citiesMap[city].push({ zone, outages });
         });
         const blocks = cityOrder.map(city => {
-            const isMyCity   = city === myCity;
-            const zoneBlocks = citiesMap[city].map(({ zone, outages }) => {
-                const totalMins   = outages.reduce((s, o) => s + (o.duration_minutes || 0), 0);
-                const outageItems = outages.map(o =>
-                    `<div class="community-outage-item">
-                        <span class="community-outage-time">${formatTime(o.start_time)} – ${formatTime(o.end_time)}</span>
-                        <span class="community-outage-dur">${formatDuration(o.duration_minutes)}</span>
-                    </div>`
-                ).join('');
-                return `<div class="community-zone-block">
-                    <div class="community-zone-header">
-                        <span class="community-zone-name">${escapeHtml(zone)}</span>
-                        <span class="community-zone-summary">${outages.length} corte${outages.length !== 1 ? 's' : ''} · ${formatDuration(totalMins)}</span>
-                    </div>
-                    <div class="community-outage-list">${outageItems}</div>
-                </div>`;
-            }).join('');
+            const isMyCity = city === myCity;
             return `<div class="community-city-block">
                 <div class="community-city-name ${isMyCity ? 'community-city-mine' : ''}">${isMyCity ? '📍 ' : ''}${escapeHtml(city)}</div>
-                ${zoneBlocks}
+                ${citiesMap[city].map(({ zone, outages }) => buildZoneBlock(zone, outages.map(o => ({ start: o.start_time, end: o.end_time })))).join('')}
             </div>`;
         }).join('');
-        cityTimelineCard = `<div class="card card-last"><div class="slabel">HOY POR CIUDAD Y ZONA</div>${blocks}</div>`;
+        cityTimelineCard = `<div class="card"><h2 class="slabel">Hoy, por ciudad y zona</h2>${blocks}</div>`;
     }
-    return totalsGrid + activeUsersCard + cityTimelineCard + `<button class="bmore" onclick="refreshCommunity()">&#8635; Actualizar</button>`;
+    return totalsGrid + activeUsersCard + cityTimelineCard + `
+        <button class="bmore" style="margin-top:0" onclick="showNeighborHistory()">${ICONS.history}Ver los cortes de días anteriores</button>
+        <button class="bmore" onclick="refreshCommunity()" ${communityState.isLoading ? 'disabled' : ''}>&#8635; ${communityState.isLoading ? 'Actualizando…' : 'Actualizar'}</button>`;
 }
 
 function renderHistoryTab(now) {
+    const { historyView } = appState;
+    const option = (view, label) =>
+        `<button type="button" class="seg-btn${historyView === view ? ' active' : ''}" aria-pressed="${historyView === view}" onclick="setHistoryView('${view}')">${label}</button>`;
+    return `<div class="seg" role="group" aria-label="De quién">${option('mine', 'Mis registros')}${option('neighbors', 'Vecinos')}</div>`
+        + (historyView === 'neighbors' ? renderNeighborHistory(now) : renderMyHistory(now));
+}
+
+function renderMyHistory(now) {
     const completedOutages = appState.outages.filter(o => o.end && (o.type || 'corte') === 'corte');
     const fluctuations     = appState.outages.filter(o => (o.type || 'corte') === 'fluctuacion');
     const totalMinutes     = completedOutages.reduce((sum, o) => sum + (o.duration_minutes || 0), 0);
@@ -837,9 +849,13 @@ function renderHistoryTab(now) {
     if (appState.outages.length === 0) {
         return summary + `<div class="empty">${ICONS.history}<p>Sin registros aún.</p></div>`;
     }
-    const visibleOutages = appState.outages.slice(0, appState.historyPage * HISTORY_PAGE_SIZE);
-    const hasMorePages   = appState.outages.length > visibleOutages.length;
-    const remainingCount = appState.outages.length - visibleOutages.length;
+    const { historyFilter } = appState;
+    const chosen = historyFilter === 'all' ? appState.outages : appState.outages.filter(o => (o.type || 'corte') === historyFilter);
+    const filters = [['all', 'Todo'], ['corte', 'Cortes'], ['fluctuacion', 'Fluctuaciones']].map(([value, label]) =>
+        `<button class="chip${historyFilter === value ? ' active' : ''}" aria-pressed="${historyFilter === value}" onclick="setHistoryFilter('${value}')">${label}</button>`).join('');
+    const visibleOutages = chosen.slice(0, appState.historyPage * HISTORY_PAGE_SIZE);
+    const hasMorePages   = chosen.length > visibleOutages.length;
+    const remainingCount = chosen.length - visibleOutages.length;
     const outageRows = visibleOutages.map(outage => {
         const isFluctuation   = (outage.type || 'corte') === 'fluctuacion';
         const isActive        = appState.activeOutage && outage.id === appState.activeOutage.id;
@@ -858,7 +874,7 @@ function renderHistoryTab(now) {
               </div>`;
         const canEdit = !isFluctuation && !isActive && outage.end;
         const deleteControls = isPendingDelete
-            ? `<div class="hactions">
+            ? `<div class="hactions" role="alert"><span class="confirm-text">¿Borrar?</span>
                 <button class="byes" onclick="deleteOutage('${escapeHtml(outage.id)}')" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Borrando…' : 'Sí'}</button>
                 <button class="bno"  onclick="cancelDeleteRequest()">No</button>
               </div>`
@@ -880,10 +896,11 @@ function renderHistoryTab(now) {
             }).join('');
             return `<div class="hitem">
                 <div style="width:100%">
+                    <h2 class="slabel">Editar corte</h2>
                     <div class="trow3">
-                        <div class="field" style="margin:0"><label>Fecha</label><input aria-label="Fecha" type="date" value="${appState.editDate}" onchange="appState.editDate = this.value; render()"></div>
-                        <div class="field" style="margin:0"><label>Inicio</label>${buildTimePicker('editStartTime', appState.editStartTime)}</div>
-                        <div class="field" style="margin:0"><label>Fin</label>${buildTimePicker('editEndTime', appState.editEndTime)}</div>
+                        <div class="field" style="margin:0"><label>Fecha en que se fue</label><input aria-label="Fecha en que se fue" type="date" value="${appState.editDate}" onchange="appState.editDate = this.value; render()"></div>
+                        <div class="field" style="margin:0"><label>Se fue</label>${buildTimePicker('editStartTime', appState.editStartTime)}</div>
+                        <div class="field" style="margin:0"><label>Volvió</label>${buildTimePicker('editEndTime', appState.editEndTime)}</div>
                     </div>
                     <div class="mood-row">${editMoodButtons}</div>
                     <textarea class="notes-input" aria-label="Nota opcional" placeholder="Nota opcional..." maxlength="120" oninput="appState.editNotes = this.value">${escapeHtml(appState.editNotes)}</textarea>
@@ -908,7 +925,7 @@ function renderHistoryTab(now) {
     const loadMoreButton = hasMorePages
         ? `<button class="bmore" onclick="appState.historyPage++; render()">Cargar ${Math.min(remainingCount, HISTORY_PAGE_SIZE)} más &middot; ${remainingCount} restantes</button>`
         : '';
-    return summary + `<div class="hlist">${outageRows}</div>` + loadMoreButton;
+    return `<div class="chips" role="group" aria-label="Qué mostrar">${filters}</div>` + summary + `<div class="hlist">${outageRows}</div>` + loadMoreButton;
 }
 
 function renderProfileOverlay() {
@@ -955,12 +972,10 @@ function renderProfileOverlay() {
         <div class="toggle-row">
             <div>
                 <div style="font-size:14px">Perfil público</div>
-                <div style="font-size:12px;color:var(--text2)">Tu actividad es visible en Comunidad</div>
+                <div style="font-size:12px;color:var(--text2)">Tus vecinos ven las horas de tus cortes. Tu usuario solo se ve mientras tienes un corte abierto.</div>
             </div>
             <button class="toggle ${profileState.isPublic ? 'on' : 'off'}" role="switch" aria-checked="${profileState.isPublic}" aria-label="Perfil público" onclick="profileState.isPublic = !profileState.isPublic; render()"></button>
         </div>
-        ${buildTelegramSection()}
-        ${profileState.telegramError ? `<div class="auth-err" role="alert">${escapeHtml(profileState.telegramError)}</div>` : ''}
         <details style="margin-bottom:14px">
             <summary style="cursor:pointer;font-size:13px;color:var(--text2);padding:8px 0">Cambiar contraseña</summary>
             <div style="margin-top:10px">
@@ -974,15 +989,17 @@ function renderProfileOverlay() {
             </div>
         </details>
         ${savedMessage}
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-            <button class="bsm" onclick="saveProfile()" ${profileState.isSaving ? 'disabled' : ''}>${profileState.isSaving ? 'Guardando…' : 'Guardar cambios'}</button>
-            <a class="bsm" href="/api/export" download>${ICONS.download}Exportar CSV</a>
+        <button class="bmain bprimary" style="margin-bottom:12px" onclick="saveProfile()" ${profileState.isSaving ? 'disabled' : ''}>${profileState.isSaving ? 'Guardando…' : 'Guardar cambios'}</button>
+        ${buildTelegramSection()}
+        ${profileState.telegramError ? `<div class="auth-err" role="alert">${escapeHtml(profileState.telegramError)}</div>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px">
+            <a class="bsm" href="/api/export" download>${ICONS.download}Descargar mis datos (CSV)</a>
             <button class="bsm" style="color:var(--red-t);border-color:var(--red-bd)" onclick="logout()">${ICONS.logout}Cerrar sesión</button>
             ${authState.currentUser?.username === 'brandon' ? `<a class="bsm" href="/api/admin" target="_blank" style="color:var(--amber);border-color:var(--amber)"><svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>Admin</a>` : ''}
         </div>
         <div class="danger-zone">
-            <div class="danger-title">ZONA DE PELIGRO</div>
-            <div class="danger-desc">Borra tu cuenta y todos tus registros permanentemente. Sin vuelta atrás.</div>
+            <div class="danger-title">Borrar cuenta</div>
+            <div class="danger-desc">Borra tu cuenta y todos tus registros para siempre. No se puede deshacer.</div>
             ${deleteConfirm}
         </div>`;
     } else {

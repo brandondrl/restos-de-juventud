@@ -32,7 +32,7 @@ function bootApp({ storage = createStorage() } = {}) {
   }
   const app = {
     console, Intl, URLSearchParams, URL, crypto: globalThis.crypto, document, Notyf, navigator: {}, localStorage: storage,
-    location: { search: '' }, history: { replaceState() {} }, addEventListener: listen,
+    location: { search: '' }, history: { replaceState() {} }, addEventListener: listen, scrollTo() {},
     setInterval: () => 1, clearTimeout,
     setTimeout: (...args) => setTimeout(...args).unref(), // no deja jest esperando
     fetch: (url, options = {}) => new Promise((resolve, reject) => {
