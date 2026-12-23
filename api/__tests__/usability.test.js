@@ -257,7 +257,7 @@ describe('cortes de los vecinos', () => {
     expect(html()).toMatch(/Ningún vecino registró cortes/);
   });
 
-  it('"Anotar" copia esas horas al formulario y, al guardar, queda marcado como registrado', async () => {
+  it('"Anotar" copia esas horas al formulario y, al guardar, ya no se ofrece anotarlo', async () => {
     const { app, state, html, requests } = await openNeighbors();
     app.copyNeighborOutage(history.outages[0].start, history.outages[0].end);
     expect(state.currentTab).toBe('log');
@@ -269,7 +269,7 @@ describe('cortes de los vecinos', () => {
     request.ok();
     await pending;
     app.showNeighborHistory();
-    expect(html()).toMatch(/Ya lo tienes/);
+    expect(html()).toMatch(/Se te va a la vez/); // el corte sigue en la lista
     expect(html()).not.toMatch(/copyNeighborOutage/);
   });
 
