@@ -4,7 +4,7 @@
     else Object.assign(root, factory(root, root));
 }(typeof self !== 'undefined' ? self : this, function (tz, core) {
     const { caracasGetDay, caracasGetHours, getStartOfDayUTC } = tz;
-    const { HOUR_MS, DAY_MS, ENGINE_MODE, RISK_THRESHOLD, MIN_CONFIDENCE, isCompletedCorte } = core;
+    const { HOUR_MS, DAY_MS, ENGINE_MODE, RISK_THRESHOLD, MIN_CONFIDENCE, isCompletedCorte, daysBefore, recentRate, shortenPastCalm } = core;
 
     const HEATMAP_WINDOW_DAYS = 84;
     const WEEKS_FOR_FULL_CONFIDENCE = 4;
@@ -18,6 +18,14 @@
     const DECAY_DAYS_FOR_FULL_CONFIDENCE = 7;  // con 7 días ya supera al modelo anterior con 84
     const DECAY_EVIDENCE_DAYS = 28;         // "se fue a esa hora X de Y días recientes"
     const DECAY_MAX_PROBABILITY = 0.95;
+    // Cuando los cortes vuelven tras una calma, los días tranquilos ya no frenan el riesgo.
+    const RETURN_HALF_LIFE_DAYS = 5;
+
+    // Cuánto más seguido se va en los últimos días que en las últimas semanas; nunca baja de 1.
+    function comebackFactor(days, halfLifeDays) {
+        const cutDays = days.map(day => (day.startHours.size ? 1 : 0));
+        return Math.max(1, recentRate(shortenPastCalm(cutDays), RETURN_HALF_LIFE_DAYS, 0.5) / recentRate(cutDays, halfLifeDays, 0.5, DECAY_PRIOR_DAYS));
+    }
 
     const slotKey = (day, hour) => `${day}_${hour}`;
     const smoothHours = values => values.map((center, h) =>
@@ -92,23 +100,26 @@
             .map(o => ({ start: new Date(o.start).getTime(), end: Math.min(new Date(o.end).getTime(), today) }))
             .filter(o => o.start < today);
         if (!past.length) return [];
+        const dayOf = time => today - daysBefore(today, time) * DAY_MS;
+        const firstDay = dayOf(past.reduce((min, o) => Math.min(min, o.start), today));
+        const oldest = today - windowDays * DAY_MS;
 
         const occupied = new Set(); // horas sin luz: dos registros solapados cuentan una sola vez
         const starts = new Map();   // inicio del día → horas en las que empezó algún corte
-        past.forEach(({ start, end }) => {
+        past.filter(o => o.end > oldest).forEach(({ start, end }) => {
             for (let hour = Math.floor(start / HOUR_MS) * HOUR_MS; hour < end; hour += HOUR_MS) occupied.add(hour);
-            const day = getStartOfDayUTC(new Date(start)).getTime();
+            const day = dayOf(start);
             if (!starts.has(day)) starts.set(day, new Set());
-            starts.get(day).add(caracasGetHours(new Date(start)));
+            starts.get(day).add(Math.floor((start - day) / HOUR_MS));
         });
 
-        const firstDay = getStartOfDayUTC(new Date(Math.min(...past.map(o => o.start)))).getTime();
+        const weekdayToday = caracasGetDay(new Date(today));
         const days = [];
         for (let age = 1; age <= windowDays && today - age * DAY_MS >= firstDay; age++) {
             const dayStart = today - age * DAY_MS;
             days.push({
                 age,
-                dayOfWeek: caracasGetDay(new Date(dayStart)),
+                dayOfWeek: (((weekdayToday - age) % 7) + 7) % 7,
                 out: Array.from({ length: 24 }, (_, hour) => (occupied.has(dayStart + hour * HOUR_MS) ? 1 : 0)),
                 startHours: starts.get(dayStart) || new Set(),
             });
@@ -142,15 +153,16 @@
             ? (weekdayHits[day] + DECAY_WEEKDAY_PRIOR * dayRate) / (total + DECAY_WEEKDAY_PRIOR) / dayRate
             : 1);
 
+        const comeback = comebackFactor(days, halfLifeDays);
         const recent = days.slice(0, DECAY_EVIDENCE_DAYS);
         const confidence = Math.min(days.length / DECAY_DAYS_FOR_FULL_CONFIDENCE, 1);
         const heatmap = {};
         for (let hour = 0; hour < 24; hour++) {
-            const hits = sum(recent.map(d => d.out[hour]));
-            const startHits = days.filter(d => d.startHours.has(hour)).length;
+            const hits = recent.reduce((total, d) => total + d.out[hour], 0);
+            const startHits = days.reduce((total, d) => total + (d.startHours.has(hour) ? 1 : 0), 0);
             for (let day = 0; day < 7; day++) {
                 heatmap[slotKey(day, hour)] = {
-                    probability: Math.min(profile[hour] * weekdayFactor[day], DECAY_MAX_PROBABILITY),
+                    probability: Math.min(profile[hour] * weekdayFactor[day] * comeback, DECAY_MAX_PROBABILITY),
                     confidence, hits, startHits, observations: recent.length, basis: 'days',
                 };
             }

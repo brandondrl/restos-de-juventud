@@ -21,8 +21,8 @@ const say = (durations, elapsed, now = NOW) => {
 describe('texto de la hora de regreso', () => {
   it('da una hora del reloj y un rango', () => {
     expect(say([330, 345, 360, 360, 375, 390], 60)).toEqual({
-      title: 'Suele volver cerca de las 17:00',
-      detail: '2 de cada 3 veces vuelve entre las 16:38 y las 17:23.',
+      title: 'Suele volver cerca de las 5:00pm',
+      detail: 'Normalmente vuelve entre las 4:38pm y 5:23pm.',
     });
   });
 
@@ -35,16 +35,16 @@ describe('texto de la hora de regreso', () => {
     expect(say([360, 360, 360, 360, 360], 60).detail).toBe('');
   });
 
-  it('a la una dice "la 01:10", no "las"', () => {
-    expect(say([130, 130, 130, 130, 130], 60, new Date('2026-06-16T04:00:00Z')).title).toBe('Suele volver cerca de la 01:10');
+  it('a la una dice "la", no "las"', () => {
+    expect(say([130, 130, 130, 130, 130], 60, new Date('2026-06-16T04:00:00Z')).title).toBe('Suele volver cerca de la 1:10am');
   });
 
   it('en un apagón de días da también la fecha', () => {
-    expect(say(Array(5).fill(3 * 1440), 60).title).toBe('Suele volver cerca del 18/6 a las 11:00');
+    expect(say(Array(5).fill(3 * 1440), 60).title).toBe('Suele volver cerca del 18/6 a las 11:00am');
   });
 
   it('si ya duró más que casi todos, o faltan registros, lo dice en vez de inventar una hora', () => {
-    expect(say([360, 360, 360, 360, 360], 2 * 1440).title).toMatch(/Ya duró más que casi todos/);
+    expect(say([360, 360, 360, 360, 360], 2 * 1440).title).toBe('Ya duró más de lo normal');
     expect(say([360, 360], 60).title).toBe('Aún no sabemos a qué hora vuelve');
     expect(say([], 60)).toBeNull();
   });
@@ -84,7 +84,7 @@ describe('en la web', () => {
   it('la hora se ve en Registrar y en el panel; los porcentajes siguen, plegados', () => {
     const { app, html } = withOutage(60);
     expect(html()).toMatch(/Suele volver cerca de/);
-    expect(html()).toMatch(/<details>[\s\S]*Probabilidad de que vuelva en los próximos[\s\S]*5h[\s\S]*<\/details>/);
+    expect(html()).toMatch(/<details>[\s\S]*Qué tan probable es que vuelva en[\s\S]*5h[\s\S]*<\/details>/);
     app.setCurrentTab('dashboard');
     expect(html()).toMatch(/Suele volver cerca de/);
   });
@@ -93,13 +93,13 @@ describe('en la web', () => {
     const { app, html } = withOutage(60);
     app.updateAuthState('currentUser', { id: 'u1', username: 'ana_privada', city: 'Cabudare', zone: 'Los Cedros', is_public: true });
     app.render();
-    expect(message(html())).toMatch(/^⚡ Se me fue la luz a las \d\d:\d\d\. Suele volver cerca de .+ https:\/\/restos-de-juventud\.vercel\.app$/);
+    expect(message(html())).toMatch(/^⚡ Se me fue la luz a las? \d+:\d\d[ap]m\. Suele volver cerca de .+ https:\/\/restos-de-juventud\.vercel\.app$/);
     expect(message(html())).not.toMatch(/ana_privada|Cabudare|Los Cedros/);
   });
 
   it('en un apagón de días el mensaje dice la fecha y no inventa hora de regreso', () => {
     const text = message(withOutage(3 * 1440).html());
-    expect(text).toMatch(/^⚡ Se me fue la luz el \d+\/\d+ a las \d\d:\d\d\. ¿A ti también/);
+    expect(text).toMatch(/^⚡ Se me fue la luz el \d+\/\d+ a las? \d+:\d\d[ap]m\. ¿A ti también/);
   });
 });
 

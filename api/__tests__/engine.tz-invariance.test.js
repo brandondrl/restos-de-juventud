@@ -49,10 +49,13 @@ for (const [name, { outages, now }] of Object.entries(datasets)) {
     days.push({
       day,
       web: web.riskyHours.map(p => [p.hour, engine.adjustedProbability(p.probability, p.confidence)]),
-      webPeak: web.peakHour === undefined ? null : { hour: web.peakHour, percent: web.peakPercent, margin: web.marginOfError, minutes: web.estimatedMinutes, ranges: engine.describeHourRanges(web.ranges) },
+      webPeak: web.peakHour === undefined ? null : { hour: web.peakHour, percent: web.peakPercent, margin: web.marginOfError, minutes: web.estimatedMinutes, text: engine.peakHourText(web), ranges: engine.describeHourRanges(web.ranges) },
       botMessage: bot.buildTomorrowRiskMessage(outages, at),
       botToday: bot.buildTodayRiskMessage(outages, null, at),
       botAlert: bot.buildDueAlert(outages, at),
+      chance: [false, true].map(tomorrow => engine.getDayChance(outages, at, { tomorrow })),
+      plan: engine.getDayPlan(outages, at),
+      yesterday: engine.getYesterdayCheck(outages, at),
     });
   }
   const completedEnds = outages.filter(o => o.end && (o.type || 'corte') === 'corte').map(o => new Date(o.end).getTime());
@@ -102,10 +105,8 @@ test.each(ZONES.filter(z => z !== 'America/Caracas'))('en %s la web y el bot dan
 
 test.each(Object.keys(reference.datasets))('el bot muestra los números de la web en 7 días seguidos — %s', (name) => {
   reference.datasets[name].days.forEach(({ webPeak, botMessage }) => {
-    if (!webPeak) { expect(botMessage).toMatch(/Sin (riesgo|datos)/); return; }
-    expect(botMessage).toContain(`Riesgo: *${webPeak.ranges}*`);
-    expect(botMessage).toContain(`*${String(webPeak.hour).padStart(2, '0')}:00* — ${webPeak.percent}%`);
-    expect(botMessage).toContain(`±${webPeak.margin}%`);
+    if (!webPeak) { expect(botMessage).toMatch(/no se espera|Anota unos cortes más/); return; }
+    expect(botMessage).toContain(webPeak.text);
   });
 });
 
