@@ -1,0 +1,88 @@
+// Cambio de contraseña con enlace de un solo uso.
+const bcrypt = require('bcryptjs');
+const { requireAuth, clearCookie } = require('../_auth');
+const { badRequest, notFound, forbidden, log } = require('../_http');
+const { randomCode, isAdmin } = require('../_security');
+const { getClientIp, isRateLimited, recordAttempt } = require('../_rate-limit');
+const { validatePassword } = require('../_validation');
+const { isBotConfigured, callBot } = require('../_bot');
+
+const RESET_CODE_LENGTH = 12;
+const RESET_CODE_MS = 15 * 60 * 1000;
+const RESET_LIMIT = 10;
+const DEFAULT_HOST = 'restos-de-juventud.vercel.app';
+
+async function saveResetCode(sql, userId) {
+  const token = randomCode(RESET_CODE_LENGTH);
+  const expiresAt = new Date(Date.now() + RESET_CODE_MS).toISOString();
+  await sql`UPDATE users SET reset_token = ${token}, reset_token_expires_at = ${expiresAt} WHERE id = ${userId}`;
+  return token;
+}
+
+async function createResetCode(req, res, sql) {
+  const user = requireAuth(req, res);
+  if (!user) return undefined;
+  return res.json({ token: await saveResetCode(sql, user.id) });
+}
+
+async function resetPassword(req, res, sql) {
+  const { token, password } = req.body || {};
+  if (!token || !password) return badRequest(res, 'Datos requeridos');
+  if (typeof token !== 'string') return badRequest(res, 'Token inválido o expirado');
+  const passwordError = validatePassword(password);
+  if (passwordError) return badRequest(res, passwordError);
+
+  const key = `reset:${getClientIp(req)}`;
+  if (isRateLimited(key, RESET_LIMIT)) return res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos.' });
+
+  const [user] = await sql`
+    SELECT id FROM users
+    WHERE reset_token = ${token}
+    AND reset_token_expires_at::timestamptz > NOW()
+  `;
+  if (!user) {
+    recordAttempt(key);
+    return badRequest(res, 'Token inválido o expirado');
+  }
+  const hash = await bcrypt.hash(password, 10);
+  await sql`UPDATE users SET password_hash = ${hash}, reset_token = NULL, reset_token_expires_at = NULL WHERE id = ${user.id}`;
+  clearCookie(res);
+  log('info', 'auth.reset_password.success', { userId: user.id });
+  return res.json({ ok: true });
+}
+
+async function sendResetLink(target, resetUrl) {
+  if (!target.telegram_chat_id || !isBotConfigured()) return false;
+  try {
+    return (await callBot('/send-reset-link', { chat_id: target.telegram_chat_id, resetUrl, username: target.username })).ok;
+  } catch (error) {
+    log('warn', 'auth.admin_reset_telegram_fail', { error: error.message });
+    return false;
+  }
+}
+
+async function adminResetPassword(req, res, sql) {
+  const admin = requireAuth(req, res);
+  if (!admin) return undefined;
+  if (!isAdmin(admin)) return forbidden(res, 'Solo el administrador');
+  const { userId } = req.body || {};
+  if (!userId) return badRequest(res, 'ID de usuario requerido');
+  const [target] = await sql`SELECT id, username, telegram_chat_id FROM users WHERE id = ${userId}`;
+  if (!target) return notFound(res, 'Usuario no encontrado');
+
+  const token = await saveResetCode(sql, userId);
+  const host = req.headers['x-forwarded-host'] || req.headers.host || DEFAULT_HOST;
+  const protocol = req.headers['x-forwarded-proto'] || 'https';
+  const resetUrl = `${protocol}://${host}?reset=${token}&user=${encodeURIComponent(target.username)}`;
+  const sentViaTelegram = await sendResetLink(target, resetUrl);
+  log('info', 'auth.admin_reset_password', {
+    adminUsername: admin.username, targetUserId: userId, targetUsername: target.username, via: sentViaTelegram ? 'telegram' : 'manual',
+  });
+  return res.json({ ok: true, resetUrl, sentViaTelegram, username: target.username });
+}
+
+module.exports = {
+  'reset-token':          { method: 'POST', run: createResetCode },
+  'reset-password':       { method: 'POST', run: resetPassword },
+  'admin-reset-password': { method: 'POST', run: adminResetPassword },
+};

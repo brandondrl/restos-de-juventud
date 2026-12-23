@@ -223,15 +223,25 @@ describe('telegram-token', () => {
 });
 
 describe('telegram-verify', () => {
+  const BOT = { 'x-internal-secret': 'test-admin-secret' };
+
+  it.each([[{}], [{ 'x-internal-secret': 'otro' }]])('solo el bot puede canjear códigos (%j → 403)', async (headers) => {
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers };
+    const res = mockRes();
+    await handler(req, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
   it('returns 400 if token missing', async () => {
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { chat_id: '123' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { chat_id: '123' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
   it('returns 400 if token is not string', async () => {
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 123, chat_id: '456' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 123, chat_id: '456' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
@@ -239,7 +249,7 @@ describe('telegram-verify', () => {
 
   it('returns 401 if token invalid or expired', async () => {
     mockSql.mockResolvedValueOnce([]);
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'BADTKN', chat_id: '123' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'BADTKN', chat_id: '123' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(401);
@@ -247,7 +257,7 @@ describe('telegram-verify', () => {
 
   it('returns ok on valid token', async () => {
     mockSql.mockResolvedValueOnce([{ ...baseUser }]);
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
@@ -301,28 +311,14 @@ describe('telegram-unlink', () => {
   });
 });
 
-describe('telegram-link', () => {
-  it('returns 401 if not authenticated', async () => {
-    const req = { method: 'POST', query: { action: 'telegram-link' }, body: { chat_id: '123' }, headers: {} };
-    const res = mockRes();
-    await handler(req, res);
-    expect(res.status).toHaveBeenCalledWith(401);
-  });
-
-  it('returns 400 if chat_id missing', async () => {
-    __setMockUser({ id: '1', username: 'test' });
-    const req = { method: 'POST', query: { action: 'telegram-link' }, body: {}, headers: {} };
-    const res = mockRes();
-    await handler(req, res);
-    expect(res.status).toHaveBeenCalledWith(400);
-  });
-
-  it('returns ok when authenticated', async () => {
+describe('telegram-link (retirado)', () => {
+  it('ya no permite asociar un chat_id arbitrario', async () => {
     __setMockUser({ id: '1', username: 'test' });
     const req = { method: 'POST', query: { action: 'telegram-link' }, body: { chat_id: '123' }, headers: {} };
     const res = mockRes();
     await handler(req, res);
-    expect(res.json).toHaveBeenCalledWith({ ok: true });
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(mockSql).not.toHaveBeenCalled();
   });
 });
 
@@ -382,7 +378,7 @@ describe('admin-reset-password', () => {
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith({
       ok: true,
-      resetUrl: expect.stringMatching(/^https:\/\/test\.vercel\.app\?reset=[A-Z2-9]{8}&user=fulano$/),
+      resetUrl: expect.stringMatching(/^https:\/\/test\.vercel\.app\?reset=[A-Z2-9]{12}&user=fulano$/),
       sentViaTelegram: false,
       username: 'fulano',
     });
