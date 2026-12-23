@@ -74,6 +74,11 @@ describe('historial de vecinos', () => {
   const since = new Date(at('15', '04:00'));
   const history = rows => buildNeighborHistory(rows, ME, since);
 
+  it('no envía los segundos: servirían para emparejar un corte con el usuario que estuvo en "Sin luz ahora"', () => {
+    const [outage] = history([{ user_id: 'b', zone: '', start_time: '2026-12-20T18:03:41.527Z', end_time: '2026-12-20T23:58:09.100Z' }]);
+    expect([outage.start, outage.end]).toEqual([at('20', '18:03'), at('20', '23:58')]);
+  });
+
   it('da la hora exacta de cada registro, sin decir de quién es', () => {
     expect(history([row('b', '20', '18:03', '23:58'), row('c', '20', '18:07', '23:52', 'Sur')])).toEqual([
       { start: at('20', '18:07'), end: at('20', '23:52'), zone: 'Sur', same_circuit: false },

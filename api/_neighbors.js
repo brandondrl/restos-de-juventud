@@ -9,6 +9,9 @@ const SAME_CIRCUIT_SHARE = 0.8;
 
 const near = (a, b, minutes) => Math.abs(a - b) <= minutes * MINUTE;
 
+// La hora y el minuto exactos, como se ven en pantalla. Los segundos delatarían a quien aparece en "Sin luz ahora".
+const toMinute = time => new Date(Math.floor(time / MINUTE) * MINUTE).toISOString();
+
 function toInterval(row) {
   return { userId: row.user_id, zone: row.zone || '', start: +new Date(row.start_time), end: +new Date(row.end_time) };
 }
@@ -37,8 +40,8 @@ function buildNeighborHistory(rows, userId, since) {
     .filter(id => sharesCircuit(mine, others.filter(o => o.userId === id))));
   return others.filter(o => o.end >= +since)
     .map(o => ({
-      start: new Date(o.start).toISOString(),
-      end: new Date(o.end).toISOString(),
+      start: toMinute(o.start),
+      end: toMinute(o.end),
       zone: o.zone,
       same_circuit: sameCircuit.has(o.userId),
     }))
