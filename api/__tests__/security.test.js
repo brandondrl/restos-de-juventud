@@ -45,6 +45,8 @@ beforeEach(() => {
 });
 afterEach(() => { process.env = ORIGINAL_ENV; jest.restoreAllMocks(); });
 
+const insertedOutage = () => mockSql.mock.calls.find(([parts]) => /INSERT INTO outages/.test(parts.join('?')));
+
 describe('A01 control de acceso', () => {
   it('telegram-users: sin ADMIN_SECRET configurado responde 403 (antes entregaba la lista)', async () => {
     delete process.env.ADMIN_SECRET;
@@ -60,7 +62,7 @@ describe('A01 control de acceso', () => {
 
   it('el upsert de un corte solo puede tocar filas del mismo usuario', async () => {
     await call(outages, { method: 'POST', headers: cookie({ id: 'u1' }), body: { id: 'a', start: '2026-01-01T00:00:00Z' } });
-    expect(mockSql.mock.calls[1][0].join('?')).toMatch(/WHERE outages\.user_id = EXCLUDED\.user_id/);
+    expect(insertedOutage()[0].join('?')).toMatch(/WHERE outages\.user_id = EXCLUDED\.user_id/);
   });
 
   it('nadie puede registrarse con el nombre del administrador', async () => {
@@ -144,8 +146,8 @@ describe('A03/A04 validación de entradas', () => {
     await call(outages, {
       method: 'POST', headers: cookie({ id: 'u1' }), body: { ...base, end: '2026-01-01T16:00:00Z', duration_minutes: 99999 },
     });
-    expect(mockSql.mock.calls[1]).toContain(360);
-    expect(mockSql.mock.calls[1]).not.toContain(99999);
+    expect(insertedOutage()).toContain(360);
+    expect(insertedOutage()).not.toContain(99999);
   });
 
   it('terminar un corte lo cierra como activo en la misma petición; uno sin fin no', async () => {

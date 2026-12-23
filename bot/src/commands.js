@@ -18,8 +18,15 @@ function generateId() {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 20);
 }
 
+const dedupeKey = (userId, action) => `dedup:${userId}:${action}:${Math.floor(Date.now() / (DEDUPE_SECONDS * 1000))}`;
+
+// Lo que no se guardó se puede reintentar enseguida.
+async function forgetAction(env, userId, action) {
+  await env.KV.delete(dedupeKey(userId, action));
+}
+
 async function isDuplicate(env, userId, action) {
-  const key = `dedup:${userId}:${action}:${Math.floor(Date.now() / (DEDUPE_SECONDS * 1000))}`;
+  const key = dedupeKey(userId, action);
   if (await env.KV.get(key)) return true;
   await env.KV.put(key, '1', { expirationTtl: DEDUPE_SECONDS });
   return false;
@@ -29,8 +36,17 @@ async function isDuplicate(env, userId, action) {
 async function write({ env, chatId, session }, path, options) {
   const r = await request(path, { method: 'POST', token: session, ...options });
   if (r.ok) return true;
-  await send(env, chatId, r.status === 401 ? STRINGS.unauthorized : STRINGS.error);
+  if (r.status === 409) await send(env, chatId, `ℹ️ ${(await r.json()).error}.`); // la web cambió algo justo antes
+  else await send(env, chatId, r.status === 401 ? STRINGS.unauthorized : STRINGS.error);
   return false;
+}
+
+// Corte abierto (null si no hay), o undefined tras avisar del error: un fallo nunca se toma por "hay luz".
+async function requireActive({ env, chatId, session }) {
+  const r = await request('/api/active', { token: session });
+  if (r.ok) return r.json();
+  await send(env, chatId, r.status === 401 ? STRINGS.unauthorized : STRINGS.error);
+  return undefined;
 }
 
 // Lista de eventos, o null tras avisar del error.
@@ -60,10 +76,11 @@ function help({ env, chatId }) {
 async function startOutage(ctx) {
   const { env, userId, chatId, session } = ctx;
   if (await isDuplicate(env, userId, 'start')) return send(env, chatId, STRINGS.duplicate);
-  const active = await getJson('/api/active', { token: session });
+  const active = await requireActive(ctx);
+  if (active === undefined) return forgetAction(env, userId, 'start');
   if (active) return send(env, chatId, STRINGS.outageAlreadyActive(caracasTimeStr(new Date(active.start))));
   const now = new Date();
-  if (!await write(ctx, '/api/active', { body: { id: generateId(), start: now.toISOString() } })) return undefined;
+  if (!await write(ctx, '/api/active', { body: { id: generateId(), start: now.toISOString() } })) return forgetAction(env, userId, 'start');
   await env.KV.delete(`reminded:${userId}`);
   const outages = await getJson('/api/outages', { token: session });
   return send(env, chatId, STRINGS.outageStarted(caracasTimeStr(now), outages ? risk.buildDaySummary(outages, now) : ''), BACK_BUTTON);
@@ -73,7 +90,8 @@ async function startOutage(ctx) {
 async function endOutage(ctx) {
   const { env, userId, chatId, session } = ctx;
   if (await isDuplicate(env, userId, 'end')) return send(env, chatId, STRINGS.duplicate);
-  const active = await getJson('/api/active', { token: session });
+  const active = await requireActive(ctx);
+  if (active === undefined) return forgetAction(env, userId, 'end');
   if (!active) return send(env, chatId, STRINGS.noActiveOutage);
   const pending = await readPendingMood(env, userId);
   if (!pending || pending.outageId !== active.id) {
@@ -100,9 +118,8 @@ async function answerMood(ctx, pending) {
   if (!mood) return send(env, chatId, STRINGS.moodInvalid);
 
   // Si el corte ya se cerró por la web (o hay otro abierto), no se pisa ese registro.
-  const r = await request('/api/active', { token: session });
-  if (!r.ok) return send(env, chatId, r.status === 401 ? STRINGS.unauthorized : STRINGS.error);
-  const active = await r.json();
+  const active = await requireActive(ctx);
+  if (active === undefined) return undefined;
   if (!active || active.id !== pending.outageId) {
     await env.KV.delete(`pending_mood:${userId}`);
     return send(env, chatId, STRINGS.moodStale);
@@ -111,8 +128,13 @@ async function answerMood(ctx, pending) {
   const end = pending.outageEnd || new Date().toISOString();
   const minutes = minutesBetween(pending.outageStart, end);
   const outage = { id: pending.outageId, start: pending.outageStart, end, duration_minutes: minutes, type: 'corte', mood };
-  if (!await write(ctx, '/api/outages', { body: outage })) return undefined;
-  await request('/api/active', { method: 'DELETE', token: session });
+  const saved = await request('/api/outages', { method: 'POST', token: session, body: { ...outage, closing: true } });
+  if (saved.status === 409) {
+    await env.KV.delete(`pending_mood:${userId}`);
+    return send(env, chatId, STRINGS.moodStale);
+  }
+  if (!saved.ok) return send(env, chatId, saved.status === 401 ? STRINGS.unauthorized : STRINGS.error);
+  await request(`/api/active?id=${encodeURIComponent(outage.id)}`, { method: 'DELETE', token: session });
   await env.KV.delete(`pending_mood:${userId}`);
   await env.KV.delete(`reminded:${userId}`);
 
@@ -124,17 +146,21 @@ async function answerMood(ctx, pending) {
 async function fluctuation(ctx) {
   const { env, userId, chatId, session } = ctx;
   if (await isDuplicate(env, userId, 'fluc')) return send(env, chatId, STRINGS.duplicate);
-  if (await getJson('/api/active', { token: session })) return send(env, chatId, STRINGS.fluctuationDuringOutage);
+  const active = await requireActive(ctx);
+  if (active === undefined) return forgetAction(env, userId, 'fluc');
+  if (active) return send(env, chatId, STRINGS.fluctuationDuringOutage);
   const now = new Date();
   const at = now.toISOString();
-  if (!await write(ctx, '/api/outages', { body: { id: generateId(), start: at, end: at, duration_minutes: 0, type: 'fluctuacion' } })) return undefined;
+  if (!await write(ctx, '/api/outages', { body: { id: generateId(), start: at, end: at, duration_minutes: 0, type: 'fluctuacion' } })) return forgetAction(env, userId, 'fluc');
   return send(env, chatId, STRINGS.fluctuationSaved(caracasTimeStr(now)));
 }
 
 // --- Consultas ---
 
-async function status({ env, chatId, session }) {
-  const active = await getJson('/api/active', { token: session });
+async function status(ctx) {
+  const { env, chatId, session } = ctx;
+  const active = await requireActive(ctx);
+  if (active === undefined) return undefined;
   if (!active) return send(env, chatId, STRINGS.statusOff);
   const elapsed = minutesBetween(active.start, new Date());
   const outages = await getJson('/api/outages', { token: session }) || [];
@@ -146,7 +172,8 @@ async function status({ env, chatId, session }) {
 async function today(ctx) {
   const outages = await requireOutages(ctx);
   if (!outages) return undefined;
-  const active = await getJson('/api/active', { token: ctx.session });
+  const active = await requireActive(ctx);
+  if (active === undefined) return undefined;
   const { count, minutes, fluctuations } = summarizePeriod(outages, 'day');
   const lines = ['📅 *Hoy*', ''];
   if (active) lines.push(`⚡ Corte activo desde las ${caracasTimeStr(new Date(active.start))}`);
@@ -166,7 +193,8 @@ const periodSummary = (period, label) => async ctx => {
 async function riskToday(ctx) {
   const outages = await requireOutages(ctx);
   if (!outages) return undefined;
-  const active = await getJson('/api/active', { token: ctx.session });
+  const active = await requireActive(ctx);
+  if (active === undefined) return undefined;
   return send(ctx.env, ctx.chatId, risk.buildTodayRiskMessage(outages, active));
 }
 

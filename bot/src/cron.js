@@ -71,7 +71,8 @@ async function alertUser(env, { telegram_chat_id: chatId, push_subscription: sub
   if (!alert) return;
   const key = `notif:${chatId}:${caracasDateStr(now)}:${alert.kind}`;
   if (await env.KV.get(key)) return;
-  if (await getJson('/api/active', { token })) return;
+  const active = await request('/api/active', { token });
+  if (!active.ok || await active.json()) return; // sin luz, o no se sabe
 
   await send(env, chatId, alert.telegram);
   await sendPush(env, subscription, alert);
