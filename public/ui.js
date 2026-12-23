@@ -754,7 +754,7 @@ function renderNeighborHistory(now) {
     const isMine = o => mine.some(own => overlapMinutes(own, o) > 5)
         || Boolean(appState.activeOutage && new Date(appState.activeOutage.start) < new Date(o.end));
     const action = o => `${o.same_circuit ? '<span class="tag tag-same">Se te va a la vez</span>' : ''}
-        ${isMine(o) ? '<span class="neighbor-done">✓ Ya lo tienes</span>' : `<button class="bnow" onclick="copyNeighborOutage(${jsArg(o.start)}, ${jsArg(o.end)})">Anotar</button>`}`;
+        ${isMine(o) ? '' : `<button class="bnow" onclick="copyNeighborOutage(${jsArg(o.start)}, ${jsArg(o.end)})">Anotar</button>`}`;
     const byDay = {};
     neighbors.outages.forEach(o => { const day = caracasDateStr(new Date(o.start)); (byDay[day] = byDay[day] || []).push(o); });
     const days = Array.from({ length: neighbors.days + 1 }, (_, i) => caracasDateStr(new Date(now - i * DAY_MS)));
@@ -767,7 +767,7 @@ function renderNeighborHistory(now) {
             : '<div class="hint" style="margin:0">Ningún vecino registró cortes.</div>';
         return `<div class="card"><h2 class="slabel">${neighborDayLabel(day, now)}</h2>${content}</div>`;
     }).join('');
-    return `<div class="hint">Cortes de perfiles públicos en ${escapeHtml(neighbors.city)}, con su hora exacta. Toca “Anotar” para copiar uno a tu historial.</div>${cards}`;
+    return `<div class="hint">Cortes de perfiles públicos en ${escapeHtml(neighbors.city)}, con su hora exacta. Toca “Anotar” para copiar a tu historial uno que te falte.</div>${cards}`;
 }
 
 function renderCommunityTab(now) {

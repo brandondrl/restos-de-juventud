@@ -85,7 +85,6 @@ svg{overflow:hidden;flex-shrink:0;}
 .chip{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--field-bd);background:transparent;color:var(--text2);font-size:14px;cursor:pointer;}
 .chip.active{background:var(--bg3);color:var(--text);border-color:var(--text2);}
 .tag-same{background:var(--bg3);color:var(--amber2);letter-spacing:0;font-weight:600;}
-.neighbor-done{font-size:13px;color:var(--grn-t);margin-left:auto;}
 
 .sgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px;}
 @media(min-width:520px){.sgrid{grid-template-columns:repeat(4,1fr);}}
