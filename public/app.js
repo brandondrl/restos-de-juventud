@@ -133,11 +133,12 @@ async function keepAppUpdated() {
     } catch (error) { console.error('Service worker no disponible', error); }
 }
 
-const RISK_ALERT_BODIES = {
-    morning:  f => `Hoy hay riesgo entre las ${describeHourRanges(f.ranges)} — pico ${f.peakPercent}%.`,
-    prehour:  f => `En 1 hora entra la hora pico (${padZero(f.peakHour)}:00) — ${f.peakPercent}%.`,
-    peakhour: f => `Hora pico ahora — ${f.peakPercent}% según tu historial.`,
-};
+// Chrome en Android no permite `new Notification` y lanza un error: ahí la muestra el service worker.
+function showNotification(title, options) {
+    try { new Notification(title, options); } catch {
+        navigator.serviceWorker?.ready.then(registration => registration.showNotification(title, options)).catch(() => {});
+    }
+}
 
 // Mismo criterio que los avisos del bot (getDueAlert), una vez por hora.
 function checkRiskNotification() {

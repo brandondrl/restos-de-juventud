@@ -1,6 +1,7 @@
 // Cliente HTTP de la API de la app.
 const API = 'https://restos-de-juventud.vercel.app';
 
+// Nunca lanza: sin red responde como un error del servidor (503). Si lanzara, el bot se quedaría callado.
 function request(path, { method = 'GET', token, body, headers = {} } = {}) {
   return fetch(`${API}${path}`, {
     method,
@@ -10,6 +11,9 @@ function request(path, { method = 'GET', token, body, headers = {} } = {}) {
       ...headers,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  }).catch(error => {
+    console.error(JSON.stringify({ level: 'error', message: 'api.unreachable', path, error: error.message }));
+    return new Response('{}', { status: 503 });
   });
 }
 

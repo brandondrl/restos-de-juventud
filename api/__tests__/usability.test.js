@@ -319,3 +319,13 @@ it('las pestañas con datos no dicen "sin registros" mientras cargan', () => {
     expect(html()).not.toMatch(/Sin registros|Necesitas al menos/);
   });
 });
+
+it('si el navegador rechaza el aviso (Android), lo muestra el service worker y el Panel sigue al día', async () => {
+  const { app } = loadApp();
+  const shown = [];
+  app.navigator.serviceWorker = { ready: Promise.resolve({ showNotification: async (title, { tag }) => { shown.push([title, tag]); } }) };
+  app.Notification = function Notification() { throw new TypeError('Illegal constructor'); };
+  expect(() => app.showNotification('Riesgo', { body: 'x', tag: 'riesgo-corte' })).not.toThrow();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(shown).toEqual([['Riesgo', 'riesgo-corte']]);
+});
