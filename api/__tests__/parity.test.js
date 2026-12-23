@@ -72,8 +72,21 @@ describe('mensajes', () => {
     expect(bot.buildTomorrowRiskMessage(outages, at)).toMatchSnapshot();
   });
 
+  it('avisa si la hora actual es de riesgo, y solo entonces', () => {
+    const seen = new Set();
+    cases.forEach(([, outages, now]) => Array.from({ length: 24 }, (_, h) => new Date(+now + h * 3600000)).forEach(time => {
+      const forecast = bot.todayForecast(outages, null, time);
+      if (forecast.type !== 'risk') return;
+      const slot = predictionsForDay(engine.buildHeatmap(outages, time), caracasGetDay(time))[bot.caracasGetHours(time)];
+      const message = bot.buildTodayRiskMessage(outages, null, time);
+      expect(/^⚠️ \*Estás en una hora de riesgo/.test(message)).toBe(engine.isRiskyHour(slot));
+      seen.add(engine.isRiskyHour(slot));
+    }));
+    expect(seen.size).toBe(2);
+  });
+
   it('con un corte activo dice "Sin luz ahora mismo", como la web', () => {
-    expect(bot.buildTodayRiskMessage(outages, { id: 'x', start: now }, at)).toMatch(/Sin luz ahora mismo/);
+    expect(bot.buildTodayRiskMessage(outages, { id: 'x', start: now }, at)).toMatch(/Sin luz ahora mismo[^]*\/volvio/);
   });
 
   it('sábado 21:00 VET (domingo 01:00 UTC) → habla del domingo', () => {

@@ -6,9 +6,9 @@ const { caracasGetDay, caracasGetHours } = require('../../public/timezone.js');
 const { DAY_MS, DAYS_FULL, padZero, formatDuration } = engine;
 const hourText = hour => `${padZero(hour)}:00`;
 
-function todayForecast(outages, activeOutage, now = new Date()) {
-  const heatmap = engine.buildHeatmap(outages, now);
-  const predictions = engine.dayPredictionsFromHeatmap(heatmap, caracasGetDay(now));
+const todayPredictions = (outages, now) => engine.dayPredictionsFromHeatmap(engine.buildHeatmap(outages, now), caracasGetDay(now));
+
+function todayForecast(outages, activeOutage, now = new Date(), predictions = todayPredictions(outages, now)) {
   return engine.getDayForecast(predictions, outages, { now, activeOutage: activeOutage || null });
 }
 
@@ -32,12 +32,14 @@ function formatRiskMessage(title, day, ranges, forecast) {
 }
 
 function buildTodayRiskMessage(outages, activeOutage, now = new Date()) {
-  const forecast = todayForecast(outages, activeOutage, now);
+  const predictions = todayPredictions(outages, now);
+  const forecast = todayForecast(outages, activeOutage, now, predictions);
   if (forecast.type === 'risk') {
-    return formatRiskMessage('Predicción para hoy', caracasGetDay(now), engine.describeHourRanges(forecast.ranges), forecast);
+    const isRiskNow = engine.isRiskyHour(predictions[caracasGetHours(now)]);
+    return (isRiskNow ? '⚠️ *Estás en una hora de riesgo ahora mismo.*\n\n' : '') + formatRiskMessage('Predicción para hoy', caracasGetDay(now), engine.describeHourRanges(forecast.ranges), forecast);
   }
   const status = engine.forecastStatusText(forecast, engine.summarizePeriod(outages, 'day', now).minutes);
-  return `*${status.title}*${status.detail ? `\n${status.detail}` : ''}`;
+  return `*${status.title}*${status.detail ? `\n${status.detail}` : ''}${activeOutage ? '\n\nUsa /volvio cuando regrese.' : ''}`;
 }
 
 function buildTomorrowRiskMessage(outages, now = new Date()) {
