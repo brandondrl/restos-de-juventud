@@ -99,14 +99,24 @@ function buildForecastDayToggle(selected) {
     return `<div class="seg" role="group" aria-label="Día del pronóstico">${option('today', 'Hoy')}${option('tomorrow', 'Mañana')}</div>`;
 }
 
-// Líneas de "cuándo" y "cuánto": minuto típico de inicio, margen de error y duración (como el bot).
+// Margen de error y duración típica (mismas frases que el bot).
 function forecastDetailLines(forecast, dayOfWeek) {
     const line = text => `<div style="font-size:12px;color:var(--text2);margin-top:2px">${text}</div>`;
-    const onset = onsetWindowText(forecast.onsetHint, forecast.peakHour);
     const margin = marginOfErrorText(forecast, dayOfWeek);
+    const onset = onsetWindowText(forecast.onsetHint, forecast.peakHour);
+    const range = durationRangeText(forecast.estimatedRange);
     return (margin ? line(margin.charAt(0).toUpperCase() + margin.slice(1)) : '')
         + (onset ? line(`Cuando se va a esa hora, suele ser ${onset}`) : '')
-        + (forecast.estimatedMinutes ? line(`Duración esperada: <strong style="color:var(--text)">${formatDuration(forecast.estimatedMinutes)}</strong> (promedio histórico)`) : '');
+        + (forecast.estimatedMinutes
+            ? line(`Duración típica: <strong style="color:var(--text)">${formatDuration(forecast.estimatedMinutes)}</strong>${range ? ` (${range})` : ''}`)
+            : '');
+}
+
+function forecastStatusHtml(forecast, color) {
+    const today = summarizePeriod(appState.outages, 'day');
+    const { title, detail } = forecastStatusText(forecast, today.minutes);
+    return `<div style="font-size:15px;font-weight:600;color:${color};margin-bottom:4px">${title}</div>
+        ${detail ? `<div style="font-size:13px;color:var(--text2)">${detail}</div>` : ''}`;
 }
 
 function buildTomorrowSummary(forecast, dayOfWeek) {
@@ -294,6 +304,7 @@ function renderApp() {
         appState._cachedHeatmap    = buildHeatmap(outages);
         appState._cachedStatistics = computeStatistics(outages);
         appState._cachedMoodData   = computeAverageMood(outages);
+        appState._cachedTypical    = getTypicalDuration(outages, now);
         appState._cachedVersion    = appState._cacheVersion;
     }
     const heatmap          = appState._cachedHeatmap;
@@ -420,12 +431,11 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
     const tomorrowForecast = cachedTomorrowForecast(heatmap, now);
     let forecastContent;
     if (forecast.type === 'nodata') {
-        const progress  = computeTrainingProgress(appState.outages);
-        if (progress.weeks === 0) {
-            forecastContent = `<div style="font-size:13px;color:var(--text3)">Registra tu primer corte para empezar a calibrar el modelo.</div>`;
-        } else {
-            const weeksLeft = Math.max(0, WEEKS_FOR_FULL_CONFIDENCE - progress.weeks);
-            forecastContent = `<div>
+        const progress = computeTrainingProgress(appState.outages, now);
+        const daysLeft = Math.max(0, progress.daysNeeded - progress.days);
+        forecastContent = progress.percent === 0 && !appState.outages.length
+            ? `<div style="font-size:13px;color:var(--text3)">Registra tu primer corte para empezar a calibrar el modelo.</div>`
+            : `<div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                     <span style="font-size:13px;color:var(--text2)">Calibrando el modelo…</span>
                     <span style="font-size:13px;font-weight:600;color:var(--amber)">${progress.percent}%</span>
@@ -434,29 +444,15 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
                     <div style="height:100%;width:${progress.percent}%;background:var(--amber);border-radius:3px"></div>
                 </div>
                 <div style="font-size:11px;color:var(--text3);margin-top:5px">
-                    Semana ${progress.weeks} de ${WEEKS_FOR_FULL_CONFIDENCE} — faltan ~${weeksLeft} semana${weeksLeft !== 1 ? 's' : ''} para predicciones confiables
+                    Día ${progress.days} de ${progress.daysNeeded} — ${daysLeft === 1 ? 'falta ~1 día' : `faltan ~${daysLeft} días`} para predicciones confiables
                 </div>
             </div>`;
-        }
     } else if (forecast.type === 'safe') {
-        forecastContent = `<div style="font-size:14px;color:var(--grn-t)">&#10003; Sin periodos de riesgo significativo para hoy.</div>`;
+        forecastContent = forecastStatusHtml(forecast, 'var(--grn-t)');
     } else if (forecast.type === 'already_hit') {
-        if (forecast.active) {
-            forecastContent = `<div style="font-size:15px;font-weight:600;color:var(--red-t);margin-bottom:4px">⚡ Sin luz ahora mismo.</div>
-                <div style="font-size:13px;color:var(--text2)">Respira. Lo más probable es que no se vaya de nuevo hoy una vez que regrese.</div>`;
-        } else {
-            const totalHoy = appState.outages
-                .filter(o => o.end && (o.type || 'corte') === 'corte' && new Date(o.start) >= getTodayStartUTC())
-                .reduce((s, o) => s + (o.duration_minutes || 0), 0);
-            forecastContent = `<div style="font-size:15px;font-weight:600;color:var(--grn-t);margin-bottom:4px">&#10003; Ya se fue. Ya volvió. Fresco.</div>
-                <div style="font-size:13px;color:var(--text2)">Hoy ya estuviste ${formatDuration(totalHoy)} sin luz. Lo más probable es que no se vaya de nuevo hoy.</div>`;
-        }
+        forecastContent = forecastStatusHtml(forecast, forecast.active ? 'var(--red-t)' : 'var(--grn-t)');
     } else if (forecast.type === 'missed') {
-        const rangeTexts = forecast.ranges.map(([a, b]) =>
-            a === b ? `${padZero(a)}:00` : `${padZero(a)}:00–${padZero(b+1)}:00`
-        ).join(' y ');
-        forecastContent = `<div style="font-size:15px;font-weight:600;margin-bottom:4px">Era probable que se fuera entre las ${rangeTexts}…</div>
-            <div style="font-size:13px;color:var(--text2)">pero no se fue. Sospechoso 👀 — igual podría irse a otra hora.</div>`;
+        forecastContent = forecastStatusHtml(forecast, 'var(--text)');
     } else {
         const levelColor  = forecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
         forecastContent = `
@@ -466,11 +462,12 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
             </div>
             ${forecastDetailLines(forecast, caracasGetDay(now))}`;
     }
+    const typical = appState._cachedTypical;
     const statCards = [
         { label: 'Esta semana', value: formatDuration(statistics.weekMinutes),  sub: `${statistics.weekCount} cortes` },
         { label: 'Este mes',    value: formatDuration(statistics.monthMinutes), sub: `${statistics.monthCount} cortes` },
         { label: 'Este año',    value: formatDuration(statistics.yearMinutes),  sub: `${statistics.yearCount} cortes` },
-        { label: 'Prom. diario',value: formatDuration(statistics.dailyAverage), sub: 'histórico' },
+        { label: 'Por corte',   value: typical ? formatDuration(typical.minutes) : '—', sub: 'típico · 30 días' },
     ];
     const statsGrid = statCards.map(c =>
         `<div class="scard"><div class="sval">${c.value}</div><div class="slb">${c.label}</div><div class="ssub">${c.sub}</div></div>`
@@ -569,6 +566,41 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
         ${floatingButton}`;
 }
 
+// Cuánto falta para que vuelva la luz, según los cortes recientes que ya duraron más que este.
+function buildReturnCard(minutesWithoutPower) {
+    const typical = getTypicalDuration(appState.outages);
+    if (!typical) return '';
+    const estimate = getReturnEstimate(appState.outages, minutesWithoutPower);
+    const overdue  = minutesWithoutPower > typical.minutes;
+    const percent  = Math.min((minutesWithoutPower / typical.minutes) * 100, 100);
+    const cells = estimate ? estimate.horizons.map(({ minutes, probability }) => {
+        const p     = Math.round(probability * 100);
+        const color = p >= 70 ? 'var(--grn-t)' : p >= 40 ? 'var(--amber2)' : 'var(--text2)';
+        return `<div style="text-align:center;padding:8px 4px;background:var(--bg3);border-radius:var(--rs)">
+            <div style="font-size:15px;font-weight:700;color:${color}">${p}%</div>
+            <div style="font-size:10px;color:var(--text3);margin-top:2px">${minutes < 60 ? `${minutes} min` : `${minutes / 60}h`}</div>
+        </div>`;
+    }).join('') : '';
+    const estimateHtml = estimate
+        ? `<div style="font-size:11px;color:var(--text2);margin-bottom:7px;font-weight:600;letter-spacing:.05em">PROBABILIDAD DE QUE VUELVA EN LOS PRÓXIMOS</div>
+           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
+           <div style="font-size:10px;color:var(--text3);line-height:1.5">Suele volver en unas ${formatDuration(estimate.remainingMinutes)}. Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>`
+        : `<div style="font-size:12px;color:var(--text2)">Ya duró más que casi todos tus cortes recientes: no hay con qué estimar cuándo vuelve.</div>`;
+    return `<div class="card" style="margin-bottom:12px">
+        <div class="slabel">ESTIMACIÓN DE RETORNO</div>
+        <div style="margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:5px">
+                <span>${overdue ? '⚠ Superó la duración típica' : 'Tiempo actual vs. duración típica'}</span>
+                <span style="color:${overdue ? 'var(--red-t)' : 'var(--text2)'}">${formatDuration(minutesWithoutPower)} / ~${formatDuration(typical.minutes)}</span>
+            </div>
+            <div style="height:8px;background:var(--bg3);border-radius:4px;overflow:hidden">
+                <div style="height:100%;width:${percent}%;background:${overdue ? 'var(--red-bd)' : 'var(--amber)'};border-radius:4px"></div>
+            </div>
+        </div>
+        ${estimateHtml}
+    </div>`;
+}
+
 function renderLogTab(minutesWithoutPower) {
     const { activeOutage, startDate, startTime, endDate, endTime, showManualForm, manualDate, manualStartTime, manualEndTime } = appState;
     const startCard = `<div class="card card-red">
@@ -605,39 +637,7 @@ function renderLogTab(minutesWithoutPower) {
     </div>`;
     let survivalCard = '';
     if (activeOutage) {
-        const survivalData = computeSurvivalCurve(appState.outages);
-        if (survivalData) {
-            const { lambda, n } = survivalData;
-            const pct     = Math.min((minutesWithoutPower / lambda) * 100, 100);
-            const overdue = minutesWithoutPower > lambda;
-            const checkpoints = [
-                { label: '30 min', t: 30 }, { label: '1h', t: 60 }, { label: '2h', t: 120 },
-                { label: '3h', t: 180 },    { label: '4h', t: 240 }, { label: '5h', t: 300 },
-            ];
-            const cells = checkpoints.map(({ label, t }) => {
-                const p     = Math.round((1 - Math.exp(-t / lambda)) * 100);
-                const color = p >= 70 ? 'var(--grn-t)' : p >= 40 ? 'var(--amber2)' : 'var(--text2)';
-                return `<div style="text-align:center;padding:8px 4px;background:var(--bg3);border-radius:var(--rs)">
-                    <div style="font-size:15px;font-weight:700;color:${color}">${p}%</div>
-                    <div style="font-size:10px;color:var(--text3);margin-top:2px">${label}</div>
-                </div>`;
-            }).join('');
-            survivalCard = `<div class="card" style="margin-bottom:12px">
-                <div class="slabel">ESTIMACIÓN DE RETORNO</div>
-                <div style="margin-bottom:10px">
-                    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:5px">
-                        <span>${overdue ? '⚠ Superó el promedio histórico' : 'Tiempo actual vs. duración promedio'}</span>
-                        <span style="color:${overdue ? 'var(--red-t)' : 'var(--text2)'}">${formatDuration(minutesWithoutPower)} / ~${formatDuration(lambda)}</span>
-                    </div>
-                    <div style="height:8px;background:var(--bg3);border-radius:4px;overflow:hidden">
-                        <div style="height:100%;width:${Math.min(pct, 100)}%;background:${overdue ? 'var(--red-bd)' : 'var(--amber)'};border-radius:4px"></div>
-                    </div>
-                </div>
-                <div style="font-size:11px;color:var(--text2);margin-bottom:7px;font-weight:600;letter-spacing:.05em">PROBABILIDAD DE QUE VUELVA EN LOS PRÓXIMOS</div>
-                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
-                <div style="font-size:10px;color:var(--text3);line-height:1.5">Sin importar cuánto lleves esperando, estas probabilidades no cambian. · ${n} corte${n !== 1 ? 's' : ''} en historial.</div>
-            </div>`;
-        }
+        survivalCard = buildReturnCard(minutesWithoutPower);
     }
     const fluctuationDisabled = !!activeOutage;
     const disabledWarning = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(239,68,68,.1);border-radius:var(--rs);margin-bottom:10px;font-size:13px;color:var(--red-t)">
@@ -713,7 +713,7 @@ function renderPredictTab(now, heatmap) {
     <div class="card card-last">
         <div class="slabel">MAPA DE CALOR SEMANAL</div>
         <div class="chart-wrap">${weeklyGrid}</div>
-        <div class="infobox">Solo cortes alimentan el modelo. El modelo considera los últimos 3 meses de registros.</div>
+        <div class="infobox">Solo cortes alimentan el modelo. El modelo aprende de los últimos 4 meses y da más peso a las últimas semanas.</div>
     </div>`;
 }
 

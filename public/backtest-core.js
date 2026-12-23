@@ -8,26 +8,19 @@
 //   quiet        no hubo ventanas ni corte
 //   no_data      ninguna hora alcanza la confianza mínima (no cuenta en los porcentajes)
 
-if (typeof module !== 'undefined' && typeof require === 'function' && typeof caracasGetDay === 'undefined') {
-    require('./timezone.js');
-}
-
+(function (root, factory) {
+if (typeof module === 'object' && module.exports) module.exports = factory(require('./timezone.js'), require('./prediction.js'));
+else Object.assign(root, factory(root, root));
+}(typeof self !== 'undefined' ? self : this, function (tz, defaultEngine) {
+const { caracasGetDay, caracasDateStr, getStartOfDayUTC } = tz;
+const { groupHourRanges, quantile, isCorte, dayPredictionsFromHeatmap } = defaultEngine;
 const BACKTEST_HOUR_MS = 3600000;
 const BACKTEST_DAY_MS = 86400000;
 const BACKTEST_MARGIN_MINUTES = 30;
-const BACKTEST_MIN_CONFIDENCE = 0.15;
+const BACKTEST_MIN_CONFIDENCE = defaultEngine.MIN_CONFIDENCE;
 
-function resolveBacktestEngine(options) {
-    if (options && options.engine) return options.engine;
-    if (typeof buildHeatmap === 'function' && typeof isRiskyHour === 'function') {
-        return { buildHeatmap, adjustedProbability, isRiskyHour, RISK_THRESHOLD };
-    }
-    return require('./prediction.js');
-}
-
-function isBacktestCorte(outage) {
-    return !!outage.start && (outage.type || 'corte') === 'corte';
-}
+const isBacktestCorte = outage => !!outage.start && isCorte(outage);
+const median = values => quantile(values, 0.5);
 
 // 00:00 VET del día indicado ('YYYY-MM-DD' o cualquier Date dentro de ese día en VET).
 function vetDayStart(dayDate) {
@@ -35,23 +28,6 @@ function vetDayStart(dayDate) {
         ? new Date(`${dayDate}T12:00:00Z`)
         : new Date(dayDate);
     return getStartOfDayUTC(reference);
-}
-
-function groupHourRanges(hours) {
-    const ranges = [];
-    hours.forEach(hour => {
-        const last = ranges[ranges.length - 1];
-        if (last && hour === last[1] + 1) last[1] = hour;
-        else ranges.push([hour, hour]);
-    });
-    return ranges;
-}
-
-function median(values) {
-    if (!values.length) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
-    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
 // Minutos desde `time` hasta la ventana [start, end] más cercana (0 si cae dentro).
@@ -65,8 +41,8 @@ function minutesToNearestWindow(time, windows) {
 }
 
 function evaluateDay(outagesBefore, outagesOfDay, dayDate, options = {}) {
-    const engine = resolveBacktestEngine(options);
-    const threshold = options.threshold !== undefined ? options.threshold : engine.RISK_THRESHOLD;
+    const engine = options.engine || defaultEngine;
+    const threshold = options.threshold !== undefined ? options.threshold : engine.RISK_THRESHOLDS[options.mode || engine.ENGINE_MODE];
     const marginMs = (options.marginMinutes !== undefined ? options.marginMinutes : BACKTEST_MARGIN_MINUTES) * 60000;
 
     const dayStart = vetDayStart(dayDate);
@@ -76,12 +52,11 @@ function evaluateDay(outagesBefore, outagesOfDay, dayDate, options = {}) {
 
     const heatmap = options.heatmap !== undefined
         ? options.heatmap
-        : engine.buildHeatmap(outagesBefore, dayStart, options.windowDays ? { windowDays: options.windowDays } : {});
+        : engine.buildHeatmap(outagesBefore, dayStart, {
+            mode: options.mode, windowDays: options.windowDays, halfLifeDays: options.halfLifeDays,
+        });
 
-    const predictions = Array.from({ length: 24 }, (_, hour) => ({
-        hour,
-        ...((heatmap && heatmap[`${dayOfWeek}_${hour}`]) || { probability: 0, confidence: 0, startHits: 0 }),
-    }));
+    const predictions = dayPredictionsFromHeatmap(heatmap, dayOfWeek);
     const hasData = predictions.some(p => p.confidence >= BACKTEST_MIN_CONFIDENCE);
     const riskyHours = hasData
         ? predictions.filter(p => engine.isRiskyHour(p, threshold)).map(p => p.hour)
@@ -155,7 +130,7 @@ function summarizeEvaluations(evaluations) {
 }
 
 // Walk-forward: cada día D se predice solo con cortes que ya habían terminado a las 00:00 VET de D.
-// options: { from, to ('YYYY-MM-DD'), now, threshold, windowDays, marginMinutes, engine }
+// options: { from, to ('YYYY-MM-DD'), now, threshold, mode, windowDays, halfLifeDays, marginMinutes, engine }
 function walkForward(outages, options = {}) {
     const cortes = outages.filter(isBacktestCorte);
     if (!cortes.length) {
@@ -195,10 +170,9 @@ function walkForward(outages, options = {}) {
     };
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
-        evaluateDay, summarizeEvaluations, walkForward,
-        vetDayStart, groupHourRanges, median, minutesToNearestWindow,
-        BACKTEST_MARGIN_MINUTES, BACKTEST_MIN_CONFIDENCE,
-    };
-}
+return {
+    evaluateDay, summarizeEvaluations, walkForward,
+    vetDayStart, groupHourRanges, median, minutesToNearestWindow,
+    BACKTEST_MARGIN_MINUTES, BACKTEST_MIN_CONFIDENCE,
+};
+}));

@@ -103,15 +103,13 @@ describe('buildForecastForDay — núcleo común de hoy y mañana', () => {
 
 describe('getTomorrowForecast — campos nuevos (sin quitar nada)', () => {
   const now = new Date(fixtureC.now);
-  const heatmap = engine.buildHeatmap(fixtureC.outages, now);
+  const heatmap = engine.buildHeatmap(fixtureC.outages, now, { mode: 'fixed84' });
   const tomorrow = engine.getTomorrowForecast(fixtureC.outages, heatmap, now);
 
-  test('añade estimatedMinutes = promedio de duración de las horas de riesgo', () => {
-    const durations = engine.averageDurationByHour(fixtureC.outages);
-    const core = engine.buildForecastForDay(heatmap, fixtureC.outages, tomorrowDayOfWeek(now));
-    const values = core.riskyHours.map(p => durations[p.hour]).filter(Boolean);
-    const expected = Math.round(values.reduce((s, v) => s + v, 0) / values.length);
-    expect(tomorrow.estimatedMinutes).toBe(expected);
+  test('añade estimatedMinutes y estimatedRange = duración típica de los cortes recientes', () => {
+    const typical = engine.getTypicalDuration(fixtureC.outages, now);
+    expect(tomorrow.estimatedMinutes).toBe(typical.minutes);
+    expect(tomorrow.estimatedRange).toEqual([typical.low, typical.high]);
     expect(tomorrow.estimatedMinutes).toBeGreaterThan(0);
   });
 
@@ -130,7 +128,7 @@ describe('getTomorrowForecast — campos nuevos (sin quitar nada)', () => {
 
   test('"safe" y null no cambian (fixture b y usuario sin datos)', () => {
     const nowB = new Date(fixtureB.now);
-    expect(engine.getTomorrowForecast(fixtureB.outages, engine.buildHeatmap(fixtureB.outages, nowB), nowB))
+    expect(engine.getTomorrowForecast(fixtureB.outages, engine.buildHeatmap(fixtureB.outages, nowB, { mode: 'fixed84' }), nowB))
       .toEqual({ type: 'safe' });
     expect(engine.getTomorrowForecast([], null, nowB)).toBeNull();
   });
@@ -352,7 +350,8 @@ describe('buildForecastForDay — detalles perezosos', () => {
     const light = engine.buildForecastForDay(heatmap, fixtureC.outages, day, { details: false });
     expect(light).not.toHaveProperty('estimatedMinutes');
     expect(light).not.toHaveProperty('onsetHint');
-    const { estimatedMinutes, onsetHint, ...rest } = full;
+    const { estimatedMinutes, estimatedRange, onsetHint, ...rest } = full;
+    expect(estimatedRange).toHaveLength(2);
     expect(estimatedMinutes).toBeGreaterThan(0);
     expect(onsetHint === null || typeof onsetHint === 'string').toBe(true);
     expect(light).toEqual(rest);

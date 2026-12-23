@@ -2436,7 +2436,7 @@ exports[`golden del motor — b-seis-semanas getConsecutiveOutageStatus 1`] = `n
 
 exports[`golden del motor — b-seis-semanas getDayForecast 1`] = `
 {
-  "estimatedMinutes": 90,
+  "estimatedMinutes": 145,
   "marginOfError": 24,
   "message": "Es probable que se vaya la luz entre las 13:00–17:00.",
   "onsetHint": "primeros 15 min",
@@ -3678,7 +3678,7 @@ exports[`golden del motor — c-cambio-patron getConsecutiveOutageStatus 1`] = `
 
 exports[`golden del motor — c-cambio-patron getDayForecast 1`] = `
 {
-  "estimatedMinutes": 135,
+  "estimatedMinutes": 150,
   "marginOfError": 23,
   "message": "Es probable que se vaya la luz entre las 07:00–10:00 y las 14:00–19:00.",
   "onsetHint": null,
@@ -4925,7 +4925,7 @@ exports[`golden del motor — d-cruce-medianoche getConsecutiveOutageStatus 1`] 
 
 exports[`golden del motor — d-cruce-medianoche getDayForecast 1`] = `
 {
-  "estimatedMinutes": 140,
+  "estimatedMinutes": 165,
   "marginOfError": 22,
   "message": "Es probable que se vaya la luz entre las 22:00–24:00.",
   "onsetHint": "tercer cuarto",

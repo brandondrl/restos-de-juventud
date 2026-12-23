@@ -26,28 +26,25 @@ async function initialize() {
     setInterval(checkSessionExpiry, 60000);
 }
 
+const RISK_ALERT_BODIES = {
+    morning:  f => `Hoy hay riesgo entre las ${describeHourRanges(f.ranges)} — pico ${f.peakPercent}%.`,
+    prehour:  f => `En 1 hora entra la hora pico (${padZero(f.peakHour)}:00) — ${f.peakPercent}%.`,
+    peakhour: f => `Hora pico ahora — ${f.peakPercent}% según tu historial.`,
+};
+
+// Mismo criterio que los avisos del bot (getDueAlert), una vez por hora.
 function checkRiskNotification() {
+    // Safari en iPhone (sin instalar la app) no define Notification: tocarla lanza un error.
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     if (!appState.outages.length || appState.activeOutage) return;
-    if (Notification.permission !== 'granted') return;
     const now  = new Date();
     const hour = caracasGetHours(now);
     if (hour === lastNotifiedHour) return;
-    const startOfToday = getTodayStartUTC();
-    const hadOutageToday = appState.outages.some(o =>
-        o.end && (o.type || 'corte') === 'corte' && new Date(o.start) >= startOfToday
-    );
-    if (hadOutageToday) return;
-    const heatmap = buildHeatmap(appState.outages);
-    if (!heatmap) return;
-    const slot = heatmap[`${caracasGetDay(now)}_${hour}`] || { probability: 0, confidence: 0 };
-    const prob = adjustedProbability(slot.probability, slot.confidence);
-    if (prob >= 0.18) {
-        lastNotifiedHour = hour;
-        new Notification('⚡ Riesgo de corte', {
-            body: `${Math.round(prob * 100)}% de probabilidad esta hora según tu historial.`,
-            tag:  'riesgo-corte',
-        });
-    }
+    const forecast = buildForecastForDay(buildHeatmap(appState.outages, now), appState.outages, caracasGetDay(now), { details: false });
+    const kind = getDueAlert(forecast, appState.outages, now);
+    if (!kind) return;
+    lastNotifiedHour = hour;
+    new Notification('⚡ Riesgo de corte', { body: RISK_ALERT_BODIES[kind](forecast), tag: 'riesgo-corte' });
 }
 
 async function loadApplicationData() {
@@ -74,7 +71,14 @@ async function loadApplicationData() {
         registerPushSubscription();
     }
     checkRiskNotification();
-    setInterval(() => {
+    startRefreshTimer();
+}
+
+// Un solo temporizador aunque se cierre sesión y se vuelva a entrar.
+let refreshTimer = null;
+function startRefreshTimer() {
+    if (refreshTimer) return;
+    refreshTimer = setInterval(() => {
         if (appState.activeOutage) render();
         checkRiskNotification();
     }, 30000);
@@ -111,9 +115,10 @@ async function logout() {
 }
 
 async function startOutage() {
-    const startISO  = new Date(`${appState.startDate}T${appState.startTime}`).toISOString();
+    const startISO  = parseCaracasDateTime(appState.startDate, appState.startTime).toISOString();
     const newOutage = { id: generateId(), start: startISO };
-    await http.post('/api/active', newOutage);
+    const response  = await http.post('/api/active', newOutage).catch(() => null);
+    if (!response || !response.ok) { showToast('No se pudo registrar el corte. Reintenta.', 'error'); return; }
     appState.activeOutage = newOutage;
     appState.endDate      = getTodayDate();
     appState.endTime      = getCurrentTime();
@@ -127,12 +132,12 @@ async function endOutage() {
     appState._saving = true;
     render();
     var startDate  = new Date(appState.activeOutage.start);
-    var startLocal = new Date(caracasDateStr(startDate) + 'T' + caracasTimeStr(startDate));
-    var endLocal   = new Date(appState.endDate + 'T' + appState.endTime);
+    var startLocal = parseCaracasDateTime(caracasDateStr(startDate), caracasTimeStr(startDate));
+    var endLocal   = parseCaracasDateTime(appState.endDate, appState.endTime);
     if (isNaN(startLocal) || isNaN(endLocal)) { appState._saving = false; showToast('Fechas inválidas', 'warn'); render(); return; }
     var midnightCrossing = false;
     if (endLocal < startLocal) {
-        endLocal.setDate(endLocal.getDate() + 1);
+        endLocal = new Date(endLocal.getTime() + 86400000);
         midnightCrossing = true;
     }
     if (endLocal <= startLocal) {
@@ -168,7 +173,7 @@ async function endOutage() {
 
 async function recordFluctuation() {
     if (appState.activeOutage) { showToast('No es posible registrar una fluctuación mientras hay un corte activo.', 'warn'); return; }
-    const isoTime     = new Date(`${appState.startDate}T${appState.startTime}`).toISOString();
+    const isoTime     = parseCaracasDateTime(appState.startDate, appState.startTime).toISOString();
     const fluctuation = { id: generateId(), start: isoTime, end: isoTime, duration_minutes: 0, type: 'fluctuacion' };
     const response    = await http.post('/api/outages', fluctuation);
     if (!response.ok) { showToast('Error al registrar. Reintenta.', 'error'); return; }

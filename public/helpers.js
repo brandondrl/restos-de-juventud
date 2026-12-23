@@ -79,26 +79,17 @@ function onCitySelect(optionEl) {
 }
 
 function generateId() {
-    return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
-
-function formatDuration(totalMinutes) {
-    if (!totalMinutes || totalMinutes <= 0) return '0m';
-    const total   = Math.round(totalMinutes);
-    const hours   = Math.floor(total / 60);
-    const minutes = total % 60;
-    if (hours && minutes) return `${hours}h ${minutes}m`;
-    return hours ? `${hours}h` : `${minutes}m`;
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
 function parseOutageDateTime(dateStr, startTimeStr, endTimeStr) {
-    var start = new Date(dateStr + 'T' + startTimeStr);
-    var end   = new Date(dateStr + 'T' + endTimeStr);
+    var start = parseCaracasDateTime(dateStr, startTimeStr);
+    var end   = parseCaracasDateTime(dateStr, endTimeStr);
     if (isNaN(start) || isNaN(end)) return null;
     if (end <= start) {
-        end.setDate(end.getDate() + 1);
+        end = new Date(end.getTime() + 86400000);
     }
-    if (end <= start) return null;
     return { start: start, end: end, durationMinutes: (end - start) / 60000 };
 }
 
