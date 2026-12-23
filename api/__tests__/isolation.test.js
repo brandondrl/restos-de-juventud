@@ -122,6 +122,18 @@ describe('historial de vecinos', () => {
   });
 });
 
+it('Comunidad tampoco envía los segundos, ni de los cortes abiertos ni de los terminados', async () => {
+  mockSql.mockImplementation(async parts => {
+    const text = parts.join('?');
+    if (/FROM active_outage_v2 a/.test(text)) return [{ username: 'beto', city: 'Cabudare', zone: 'Norte', start_time: new Date('2026-12-20T18:03:41.527Z') }];
+    return /FROM outages/.test(text) ? [{ city: 'Cabudare', zone: 'Norte', start_time: '2026-12-20T18:03:41.527Z', end_time: '2026-12-20T23:58:09.100Z', duration_minutes: 354.5 }] : [{}];
+  });
+  const { body } = await call('community');
+  expect(body.active[0].start_time).toBe('2026-12-20T18:03:00.000Z');
+  expect(body.todayOutages[0]).toMatchObject({ start_time: '2026-12-20T18:03:00.000Z', end_time: '2026-12-20T23:58:00.000Z' });
+  expect(body.todayOutages[0]).not.toHaveProperty('duration_minutes'); // los decimales delatan lo mismo
+});
+
 it('Comunidad no devuelve usuario, notas ni ánimo en los cortes terminados', async () => {
   await call('community');
   const finished = queries().find(q => /FROM outages/.test(q.text));
