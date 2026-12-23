@@ -5,6 +5,9 @@ const { isBotConfigured, callBot } = require('./_bot');
 const { log } = require('./_http');
 const { getDaysAgoUTC } = require('./_timezone');
 
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => HTML_ENTITIES[char]);
+
 function fmtDuration(mins) {
   if (!mins || mins <= 0) return '—';
   const total = Math.round(mins);
@@ -87,8 +90,8 @@ module.exports = async (req, res) => {
     const city = [r.city?.trim(), r.zone?.trim()].filter(Boolean).join(' · ') || '—';
     const avg = r.outage_count > 0 ? fmtDuration(r.total_mins / r.outage_count) : '—';
     return `<tr>
-      <td class="col-user">@${r.username}</td>
-      <td class="col-city">${city}</td>
+      <td class="col-user">@${escapeHtml(r.username)}</td>
+      <td class="col-city">${escapeHtml(city)}</td>
       <td class="col-num">${r.outage_count}</td>
       <td class="col-num col-accent">${fmtDuration(r.total_mins)}</td>
       <td class="col-num">${avg}</td>
@@ -97,7 +100,7 @@ module.exports = async (req, res) => {
       <td class="col-date">${createdAt}</td>
       <td>${tgBadge}</td>
       <td>${r.username !== ADMIN_USERNAME
-        ? `<button class="btn-reset" data-userid="${r.id}" data-username="${r.username}">🔄 Reset pass</button><button class="btn-del" data-userid="${r.id}" data-username="${r.username}">🗑</button>`
+        ? `<button class="btn-reset" data-userid="${escapeHtml(r.id)}" data-username="${escapeHtml(r.username)}">🔄 Reset pass</button><button class="btn-del" data-userid="${escapeHtml(r.id)}" data-username="${escapeHtml(r.username)}">🗑</button>`
         : '<span class="na">—</span>'}</td>
     </tr>`;
   }).join('');

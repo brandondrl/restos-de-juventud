@@ -1,5 +1,6 @@
 const { getSql } = require('./_db');
 const { requireAuth } = require('./_auth');
+const { toIso } = require('./_validation');
 
 // Entre comillas, y sin que Excel ejecute como fórmula un texto que empiece por = + - @ (CSV injection).
 function csvCell(value) {
@@ -22,7 +23,7 @@ module.exports = async (req, res) => {
 
   const header = 'Inicio,Fin,Duración (min),Tipo,Notas';
   const lines = rows.map(r =>
-    [r.start_time, r.end_time, Math.round(r.duration_minutes || 0), r.type || 'corte', r.notes].map(csvCell).join(',')
+    [toIso(r.start_time), toIso(r.end_time), Math.round(r.duration_minutes || 0), r.type || 'corte', r.notes].map(csvCell).join(',')
   );
 
   const date = new Date().toISOString().slice(0, 10);

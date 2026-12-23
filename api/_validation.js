@@ -11,12 +11,17 @@ const EVENT_TYPES = ['corte', 'fluctuacion'];
 // Servicios de push de los navegadores: el servidor hace peticiones a este endpoint, así que no puede ser cualquiera (SSRF).
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /(^|\.)push\.apple\.com$/];
 
+// JavaScript acepta como fecha textos que Postgres rechaza; se guarda siempre en un único formato.
+const toIso = value => new Date(value).toISOString();
+const ID_PATTERN = /^[\w.:-]+$/;
+
 const isValidDate = value => typeof value === 'string' && !isNaN(Date.parse(value));
 
 function validateEventStart({ id, start }) {
   if (!id || !start) return 'id y start requeridos';
   if (typeof id !== 'string') return 'id debe ser texto';
   if (id.length > MAX_ID_LENGTH) return 'id demasiado largo';
+  if (!ID_PATTERN.test(id)) return 'id con caracteres no válidos';
   if (!isValidDate(start)) return 'start debe ser una fecha válida';
   const time = Date.parse(start);
   if (time < EARLIEST_MS || time > Date.now() + FUTURE_TOLERANCE_MS) return 'start fuera de rango';
@@ -56,4 +61,4 @@ function validatePushSubscription(subscription) {
   return 'subscription inválida';
 }
 
-module.exports = { validateEventStart, validateOutage, validatePassword, validatePushSubscription };
+module.exports = { toIso, validateEventStart, validateOutage, validatePassword, validatePushSubscription };

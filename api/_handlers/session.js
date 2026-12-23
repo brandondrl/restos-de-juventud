@@ -117,7 +117,7 @@ async function refresh(req, res, sql) {
 module.exports = {
   login:    { method: 'POST', run: login },
   register: { method: 'POST', run: register },
-  logout:   { run: logout },
+  logout:   { method: 'POST', run: logout },
   me:       { run: me },
   refresh:  { method: 'POST', run: refresh },
 };

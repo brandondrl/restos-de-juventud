@@ -1,7 +1,7 @@
 const { getSql, initDb } = require('./_db');
 const { requireAuth } = require('./_auth');
 const { badRequest, conflict, methodNotAllowed, forbidden } = require('./_http');
-const { validateOutage } = require('./_validation');
+const { toIso, validateOutage } = require('./_validation');
 const { CONFLICTS, findOpenOutage, findSavingConflict } = require('./_conflicts');
 
 const removeFromOpen = (sql, userId, id) => sql`DELETE FROM active_outage_v2 WHERE user_id = ${userId} AND outage_id = ${id}`;
@@ -43,9 +43,9 @@ module.exports = async (req, res) => {
   }
 
   if (req.method === 'POST') {
-    const outage = req.body || {};
-    const error = validateOutage(outage);
+    const error = validateOutage(req.body || {});
     if (error) return badRequest(res, error);
+    const outage = { ...req.body, start: toIso(req.body.start), end: req.body.end == null ? null : toIso(req.body.end) };
     const { id, start, end, type, mood, notes } = outage;
     // La duración sale de las horas: así nunca se contradicen y el motor aprende de datos coherentes.
     const duration = end != null ? (Date.parse(end) - Date.parse(start)) / 60000 : null;

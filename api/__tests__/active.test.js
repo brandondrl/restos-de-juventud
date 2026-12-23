@@ -100,3 +100,25 @@ describe('method not allowed', () => {
     expect(res.status).toHaveBeenCalledWith(405);
   });
 });
+
+describe('lo que se guarda', () => {
+  const open = async body => {
+    mockSql.mockReset();
+    mockSql.mockResolvedValue([]);
+    const res = mockRes();
+    await handler({ method: 'POST', query: {}, body }, res);
+    const insert = mockSql.mock.calls.find(([parts]) => /INSERT/.test(parts.join('')));
+    return { res, values: insert && insert.slice(1) };
+  };
+
+  it('una fecha con texto añadido, que JavaScript acepta y Postgres no, se guarda limpia', async () => {
+    const { values } = await open({ id: 'a1', start: '2026-12-20 10:00:00 GMT-0400 (<b>x</b>)' });
+    expect(values).toEqual(['user1', 'a1', '2026-12-20T14:00:00.000Z']);
+  });
+
+  it('un id con comillas o etiquetas se rechaza', async () => {
+    const { res, values } = await open({ id: "a');alert(1)//", start: '2026-12-20T14:00:00.000Z' });
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(values).toBeUndefined();
+  });
+});

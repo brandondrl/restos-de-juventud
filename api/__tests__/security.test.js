@@ -175,7 +175,7 @@ describe('A03/A04 validación de entradas', () => {
   });
 
   it('el CSV no exporta notas que Excel ejecutaría como fórmula', async () => {
-    mockSql.mockResolvedValue([{ start_time: 'a', end_time: 'b', duration_minutes: 1, type: 'corte', notes: '=HYPERLINK("x")' }]);
+    mockSql.mockResolvedValue([{ start_time: '2026-12-01T10:00:00Z', end_time: '2026-12-01T10:01:00Z', duration_minutes: 1, type: 'corte', notes: '=HYPERLINK("x")' }]);
     const res = await call(exportCsv, { headers: cookie({ id: 'u1' }) });
     expect(res.body).toContain(`"'=HYPERLINK(""x"")"`);
   });

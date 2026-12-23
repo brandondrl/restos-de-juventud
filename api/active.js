@@ -1,7 +1,7 @@
 const { getSql, initDb } = require('./_db');
 const { requireAuth } = require('./_auth');
 const { badRequest, conflict, methodNotAllowed } = require('./_http');
-const { validateEventStart } = require('./_validation');
+const { toIso, validateEventStart } = require('./_validation');
 const { CONFLICTS, findOpenOutage, findOpeningConflict } = require('./_conflicts');
 
 module.exports = async (req, res) => {
@@ -15,9 +15,10 @@ module.exports = async (req, res) => {
     return res.json(rows.length ? { id: rows[0].outage_id, start: rows[0].start_time } : null);
   }
   if (req.method === 'POST') {
-    const { id, start } = req.body || {};
-    const error = validateEventStart({ id, start });
+    const error = validateEventStart(req.body || {});
     if (error) return badRequest(res, error);
+    const { id } = req.body;
+    const start = toIso(req.body.start);
     const reason = await findOpeningConflict(sql, user.id, { id, start });
     if (reason) return conflict(res, reason);
     // Si la web y el bot abren a la vez, gana el primero y conserva su hora.

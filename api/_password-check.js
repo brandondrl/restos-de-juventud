@@ -1,0 +1,19 @@
+// Pide otra vez la contraseña antes de un cambio delicado: tener la sesión abierta no basta (teléfono prestado o robado).
+const bcrypt = require('bcryptjs');
+const { isRateLimited, recordAttempt, refundAttempt } = require('./_rate-limit');
+
+const PASSWORD_LIMIT = 10;
+
+// Devuelve { status, message } si no se puede seguir, o null si la contraseña es la de la cuenta.
+async function checkCurrentPassword(sql, userId, password) {
+  if (!password || typeof password !== 'string') return { status: 400, message: 'Contraseña actual requerida' };
+  const key = `password:${userId}`;
+  if (isRateLimited(key, PASSWORD_LIMIT)) return { status: 429, message: 'Demasiados intentos. Espera 15 minutos.' };
+  recordAttempt(key); // antes de comprobar: así no se cuelan peticiones simultáneas
+  const [row] = await sql`SELECT password_hash FROM users WHERE id = ${userId}`;
+  if (!row || !await bcrypt.compare(password, row.password_hash)) return { status: 400, message: 'Contraseña actual incorrecta' };
+  refundAttempt(key);
+  return null;
+}
+
+module.exports = { checkCurrentPassword };
