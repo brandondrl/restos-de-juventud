@@ -42,6 +42,8 @@ module.exports = async (req, res) => {
             notes = EXCLUDED.notes
         WHERE outages.user_id = EXCLUDED.user_id
     `;
+    // Terminar un corte lo cierra también como activo, en la misma petición.
+    if (end != null) await sql`DELETE FROM active_outage_v2 WHERE user_id = ${user.id} AND outage_id = ${id}`;
     return res.json({ ok: true });
   }
 

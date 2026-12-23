@@ -148,6 +148,15 @@ describe('A03/A04 validación de entradas', () => {
     expect(mockSql.mock.calls[1]).not.toContain(99999);
   });
 
+  it('terminar un corte lo cierra como activo en la misma petición; uno sin fin no', async () => {
+    const queries = () => mockSql.mock.calls.map(([parts, ...values]) => [parts.join('?').trim().split(' ')[0], values]);
+    await call(outages, { method: 'POST', headers: cookie({ id: 'u1' }), body: { ...base, end: '2026-01-01T16:00:00Z' } });
+    expect(queries().filter(([verb]) => verb === 'DELETE')).toEqual([['DELETE', ['u1', 'a']]]);
+    mockSql.mockClear();
+    await call(outages, { method: 'POST', headers: cookie({ id: 'u1' }), body: base });
+    expect(queries().some(([verb]) => verb === 'DELETE')).toBe(false);
+  });
+
   it.each([['login'], ['register'], ['reset-password']])('%s sin cuerpo o con tipos raros responde 400, no 500', async (action) => {
     for (const body of [undefined, { username: { a: 1 }, password: ['x'], token: { a: 1 } }]) {
       expect((await call(auth, { method: 'POST', query: { action }, body })).statusCode).toBe(400);
