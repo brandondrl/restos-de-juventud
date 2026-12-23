@@ -152,7 +152,8 @@ function checkRiskNotification() {
     const kind = getDueAlert(forecast, appState.outages, now);
     if (!kind) return;
     lastNotifiedHour = hour;
-    new Notification('⚡ Riesgo de corte', { body: RISK_ALERT_BODIES[kind](forecast), tag: 'riesgo-corte' });
+    const { title, body } = alertText(kind, { ...forecast, plan: getDayPlan(appState.outages, now, hour), chance: getDayChance(appState.outages, now) });
+    showNotification(title, { body, tag: 'riesgo-corte' });
 }
 
 async function loadApplicationData() {

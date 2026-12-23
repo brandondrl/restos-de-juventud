@@ -81,7 +81,7 @@ describe('abrir: solo un corte a la vez', () => {
     const first = opened();
     await bot('/corte');
     expect(opened()).toEqual(first);
-    expect(lastText()).toBe(STRINGS.outageAlreadyActive(web.app.caracasTimeStr(new Date(first.start_time))));
+    expect(lastText()).toBe(STRINGS.outageAlreadyActive(web.app.sinceText(first.start_time)));
   });
 
   it('abierto en el bot → la web lo muestra al abrirse', async () => {

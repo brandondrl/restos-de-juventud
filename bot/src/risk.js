@@ -3,8 +3,7 @@
 const engine = require('../../public/prediction.js');
 const { caracasGetDay, caracasGetHours } = require('../../public/timezone.js');
 
-const { DAY_MS, DAYS_FULL, padZero, formatDuration } = engine;
-const hourText = hour => `${padZero(hour)}:00`;
+const { DAY_MS, DAYS_FULL, formatDuration } = engine;
 
 const todayPredictions = (outages, now) => engine.dayPredictionsFromHeatmap(engine.buildHeatmap(outages, now), caracasGetDay(now));
 
@@ -12,49 +11,57 @@ function todayForecast(outages, activeOutage, now = new Date(), predictions = to
   return engine.getDayForecast(predictions, outages, { now, activeOutage: activeOutage || null });
 }
 
-function formatRiskMessage(title, day, ranges, forecast) {
-  const lines = [
-    `🔮 *${title}*`,
-    '',
-    `⏰ Riesgo: *${ranges}*`,
-    `📈 Hora de más riesgo: *${hourText(forecast.peakHour)}* — ${forecast.peakPercent}%`,
-  ];
-  const margin = engine.marginOfErrorText(forecast, day);
-  if (margin) lines.push(`      _${margin}_`);
-  const onset = engine.onsetWindowText(forecast.onsetHint, forecast.peakHour);
-  if (onset) lines.push(`🕐 Cuando se va a esa hora, suele ser ${onset}`);
-  if (forecast.estimatedMinutes) {
-    const range = engine.durationRangeText(forecast.estimatedRange);
-    lines.push(`⏱ Duración típica: *${formatDuration(forecast.estimatedMinutes)}*${range ? ` (${range})` : ''}`);
-  }
-  lines.push('', '_Basado en tus registros recientes._');
-  return lines.join('\n');
+// Lo mismo que muestra la tarjeta del pronóstico en la web (answerHtml en public/ui.js).
+function formatAnswer({ title, detail, lines, peak, notice, extra }, { heading = '', yesterday = null } = {}) {
+  return [
+    ...(heading ? [`🔮 *${heading}*`, ''] : []),
+    `*${title}*`,
+    ...(detail ? [detail] : []),
+    ...(lines.length ? ['', ...lines.map((line, i) => `${i ? '💡' : '⚡'} *${line}*`)] : []),
+    ...(peak ? [`📈 ${peak}`] : []),
+    ...(notice ? ['', `_${notice}_`, '', ...extra] : []),
+    ...(yesterday ? ['', engine.yesterdayText(yesterday)] : []),
+  ].join('\n');
 }
 
 function buildTodayRiskMessage(outages, activeOutage, now = new Date()) {
   const predictions = todayPredictions(outages, now);
   const forecast = todayForecast(outages, activeOutage, now, predictions);
-  if (forecast.type === 'risk') {
-    const isRiskNow = engine.isRiskyHour(predictions[caracasGetHours(now)]);
-    return (isRiskNow ? '⚠️ *Estás en una hora de riesgo ahora mismo.*\n\n' : '') + formatRiskMessage('Predicción para hoy', caracasGetDay(now), engine.describeHourRanges(forecast.ranges), forecast);
-  }
-  const status = engine.forecastStatusText(forecast, engine.summarizePeriod(outages, 'day', now).minutes);
-  return `*${status.title}*${status.detail ? `\n${status.detail}` : ''}${activeOutage ? '\n\nUsa /volvio cuando regrese.' : ''}`;
+  const minutesToday = engine.summarizePeriod(outages, 'day', now).minutes;
+  const answer = engine.getTodayAnswer(forecast, outages, { now, activeOutage, minutesToday });
+  const message = formatAnswer(answer, {
+    heading: answer.lines.length ? 'Predicción para hoy' : '',
+    yesterday: forecast.type === 'nodata' ? null : engine.getYesterdayCheck(outages, now, activeOutage),
+  });
+  const isRiskNow = forecast.type === 'risk' && answer.tone !== 'good' && engine.isRiskyHour(predictions[caracasGetHours(now)]);
+  return `${isRiskNow ? '⚠️ *Estás en una hora de riesgo ahora mismo.*\n\n' : ''}${message}${buildFluctuationLine(outages, now, activeOutage)}${activeOutage ? '\n\nUsa /volvio cuando regrese.' : ''}`;
 }
 
-function buildTomorrowRiskMessage(outages, now = new Date()) {
-  const day = caracasGetDay(new Date(now.getTime() + DAY_MS));
-  const dayName = DAYS_FULL[day].toLowerCase();
-  const forecast = engine.getTomorrowForecast(outages, null, now);
-  if (!forecast) return `ℹ️ Sin datos suficientes para mañana (${dayName}).`;
-  if (forecast.type === 'safe') return `✅ Sin riesgo significativo mañana (${dayName}) según tu historial.`;
-  return formatRiskMessage(`Predicción para mañana (${dayName})`, day, forecast.ranges, forecast);
+function buildTomorrowRiskMessage(outages, now = new Date(), activeOutage = null) {
+  const dayName = DAYS_FULL[caracasGetDay(new Date(now.getTime() + DAY_MS))].toLowerCase();
+  const heatmap = engine.buildHeatmap(outages, now);
+  const answer = engine.getTomorrowAnswer(engine.getTomorrowForecast(outages, heatmap, now), outages, { heatmap, now, activeOutage });
+  return formatAnswer(answer, { heading: `Predicción para mañana (${dayName})` });
+}
+
+// Mismo aviso y mismas frases que la tarjeta de la web (buildFluctuationNotice en public/ui.js).
+function buildFluctuationLine(outages, now = new Date(), activeOutage = null) {
+  const notice = engine.getFluctuationNotice(outages, { now, activeOutage });
+  return notice ? `\n\n🔌 *${notice.title}*\n${notice.detail}` : '';
+}
+
+// El aviso de hoy: { hour: hora en la que se envía, 20 minutos antes de la franja, message }. null sin horario claro.
+function buildFluctuationAlert(outages, now = new Date()) {
+  const window = engine.getFluctuationWindow(outages, now);
+  if (!window) return null;
+  const { title, detail } = engine.fluctuationWindowText(window);
+  return { hour: window.from - 1, message: `🔌 *En 20 minutos: ${title.replace('Posibles', 'posibles')}*\n\n${detail}` };
 }
 
 function buildConsecutiveLine(outages, now = new Date()) {
   const status = engine.getConsecutiveOutageStatus(outages, now);
   if (!status) return '';
-  return `\n\n${status.level === 'bajo' ? '💤' : '⚠️'} Históricamente, *${status.percent}%* de probabilidad de otro corte en las próximas ${status.hoursAhead}h.`;
+  return `\n\n${engine.chanceLevel(status.percent / 100) === 'baja' ? '💤' : '⚠️'} ${engine.againText(status)}`;
 }
 
 function buildReturnLine(outages, elapsedMinutes, now = new Date()) {
@@ -71,38 +78,18 @@ function buildDaySummary(outages, now = new Date()) {
   return `📋 Hoy: ${parts.join(' · ')}`;
 }
 
-const ALERTS = {
-  morning: ({ ranges, hour, percent }) => ({
-    telegram: `🌅 *Buenos días*\n\nSegún tu historial, hoy hay riesgo entre las *${ranges}*\nPico: *${hour}* (${percent}%)\n\n_Ojo al piojo y pilas con el bombillo_`,
-    title: '🌅 Riesgo de corte hoy',
-    body: `Según tu historial: ${ranges} — pico ${percent}%`,
-  }),
-  prehour: ({ hour, percent }) => ({
-    telegram: `⏰ En 1 hora entra la hora pico (*${hour}*) según tu historial. Por si las moscas.`,
-    title: '⏰ Hora pico en 1 hora',
-    body: `${hour} — ${percent}% de probabilidad`,
-  }),
-  peakhour: ({ percent }) => ({
-    telegram: `⚡ *Hora pico ahora* (${percent}%)\n\nSi se va, usa /corte para registrarlo.`,
-    title: '⚡ Hora pico ahora',
-    body: `${percent}% de probabilidad. Si se va, registra el corte.`,
-  }),
-};
-
 // Aviso que toca a esta hora ({ kind, telegram, title, body }) o null.
 function buildDueAlert(outages, now = new Date()) {
+  if (engine.hadCorteToday(outages, now)) return null; // no toca: así no se calcula el mapa de todos cada hora
   const forecast = engine.buildForecastForDay(engine.buildHeatmap(outages, now), outages, caracasGetDay(now), { details: false });
   const kind = engine.getDueAlert(forecast, outages, now);
   if (!kind) return null;
-  return {
-    kind,
-    ...ALERTS[kind]({
-      ranges: engine.describeHourRanges(forecast.ranges), hour: hourText(forecast.peakHour), percent: forecast.peakPercent,
-    }),
-  };
+  const { title, body, lines = [body] } = engine.alertText(kind, { ...forecast, plan: engine.getDayPlan(outages, now, caracasGetHours(now)), chance: engine.getDayChance(outages, now) });
+  const closing = { morning: '_Ojo al piojo y pilas con el bombillo_', prehour: 'Por si las moscas.', peakhour: 'Usa /corte para registrarlo.' }[kind];
+  return { kind, title, body, telegram: `*${title}*\n\n${lines.join('\n')}\n\n${closing}` };
 }
 
 module.exports = {
-  engine, caracasGetHours, todayForecast, formatRiskMessage, buildTodayRiskMessage, buildTomorrowRiskMessage,
-  buildConsecutiveLine, buildReturnLine, buildDaySummary, buildDueAlert,
+  engine, caracasGetHours, todayForecast, buildTodayRiskMessage, buildTomorrowRiskMessage,
+  buildFluctuationLine, buildFluctuationAlert, buildConsecutiveLine, buildReturnLine, buildDaySummary, buildDueAlert,
 };
