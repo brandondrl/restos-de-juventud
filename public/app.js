@@ -58,10 +58,7 @@ async function loadApplicationData() {
     appState._cacheVersion++;
     appState.activeOutage = activeOutage;
     appState.isLoading    = false;
-    if (activeOutage) {
-        appState.endDate = getTodayDate();
-        appState.endTime = getCurrentTime();
-    }
+    syncClockFields();
     render();
     if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().then(perm => {
@@ -79,30 +76,52 @@ let refreshTimer = null;
 function startRefreshTimer() {
     if (refreshTimer) return;
     refreshTimer = setInterval(() => {
-        if (appState.activeOutage) render();
+        refreshView();
         checkRiskNotification();
     }, 30000);
 }
 
-async function login() {
+// Los campos de hora siguen al reloj hasta que alguien escribe otra hora.
+function syncClockFields() {
+    if (appState.startIsNow) { appState.startDate = getTodayDate(); appState.startTime = getCurrentTime(); }
+    if (appState.endIsNow)   { appState.endDate   = getTodayDate(); appState.endTime   = getCurrentTime(); }
+}
+
+let isTouching = false;
+document.addEventListener('pointerdown', () => { isTouching = true; }, { passive: true });
+['pointerup', 'pointercancel'].forEach(type =>
+    document.addEventListener(type, () => setTimeout(() => { isTouching = false; }, 300), { passive: true }));
+document.addEventListener('touchstart', () => {}, { passive: true }); // sin esto, Safari en iPhone no aplica :active
+
+// Redibujado automático (reloj, volver a la app). render() reemplaza toda la pantalla: hacerlo mientras se
+// escribe cierra el teclado, y a mitad de un toque anula el botón pulsado.
+function refreshView() {
+    const isTyping = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+    if (!authState.currentUser || isTyping || isTouching || appState._saving) return;
+    syncClockFields();
+    render();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshView(); });
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && profileState.isOpen) { profileState.isOpen = false; render(); }
+});
+
+async function authenticate(url, form) {
+    if (authState.isSubmitting) return;
     authState.errorMessage = '';
-    const response = await http.post('/api/auth/login', authState.loginForm);
+    authState.isSubmitting = true;
+    render();
+    const response = await http.post(url, form);
     const body     = await response.json();
+    authState.isSubmitting = false;
     if (!response.ok) { authState.errorMessage = body.error; render(); return; }
-    authState.currentUser  = body.user;
+    authState.currentUser   = body.user;
     authState.sessionExpiry = body.expiresAt || null;
     await loadApplicationData();
 }
 
-async function register() {
-    authState.errorMessage = '';
-    const response = await http.post('/api/auth/register', authState.registerForm);
-    const body     = await response.json();
-    if (!response.ok) { authState.errorMessage = body.error; render(); return; }
-    authState.currentUser  = body.user;
-    authState.sessionExpiry = body.expiresAt || null;
-    await loadApplicationData();
-}
+function login()    { return authenticate('/api/auth/login', authState.loginForm); }
+function register() { return authenticate('/api/auth/register', authState.registerForm); }
 
 async function logout() {
     await http.post('/api/auth/logout', {});
@@ -114,126 +133,130 @@ async function logout() {
     render();
 }
 
-async function startOutage() {
-    const startISO  = parseCaracasDateTime(appState.startDate, appState.startTime).toISOString();
-    const newOutage = { id: generateId(), start: startISO };
-    const response  = await http.post('/api/active', newOutage).catch(() => null);
-    if (!response || !response.ok) { showToast('No se pudo registrar el corte. Reintenta.', 'error'); return; }
-    appState.activeOutage = newOutage;
-    appState.endDate      = getTodayDate();
-    appState.endTime      = getCurrentTime();
+// Guarda sin hacer esperar: muestra el cambio al instante, lo envía y, si el servidor no lo confirma, lo deshace.
+// `apply` cambia appState (sin modificar los arreglos existentes); `send` hace la petición.
+async function saveChange({ apply, send, success, failure }) {
+    if (appState._saving) return;
+    const before = { ...appState };
+    appState._saving = true;
+    apply();
+    const changed = Object.keys(appState).filter(key => key !== '_saving' && appState[key] !== before[key]);
+    appState._cacheVersion++;
+    render();
+    const response = await send();
+    appState._saving = false;
+    if (response.ok) {
+        showToast(success, 'success');
+    } else {
+        changed.forEach(key => { appState[key] = before[key]; });
+        appState._cacheVersion++;
+        showToast(response.status === 0 ? 'Sin conexión: no se guardó. Reintenta.' : failure, 'error');
+    }
     render();
 }
 
+function withOutage(outage) {
+    return [outage, ...appState.outages.filter(o => o.id !== outage.id)]
+        .sort((a, b) => new Date(b.start) - new Date(a.start));
+}
+
+function chosenStart() {
+    return appState.startIsNow ? new Date() : parseCaracasDateTime(appState.startDate, appState.startTime);
+}
+
+async function startOutage() {
+    const start = chosenStart();
+    if (isNaN(start)) { showToast('Fecha u hora inválida', 'warn'); return; }
+    const outage = { id: generateId(), start: start.toISOString() };
+    await saveChange({
+        apply: () => { appState.activeOutage = outage; appState.startIsNow = true; appState.endIsNow = true; syncClockFields(); },
+        send: () => http.post('/api/active', outage),
+        success: 'Corte registrado',
+        failure: 'No se pudo registrar el corte. Reintenta.',
+    });
+}
+
 async function endOutage() {
-    if (!appState.activeOutage) return;
-    if (!appState.selectedMood) { showToast('Selecciona cómo te sientes antes de registrar el regreso.', 'warn'); return; }
-    if (appState._saving) return;
-    appState._saving = true;
-    render();
-    var startDate  = new Date(appState.activeOutage.start);
-    var startLocal = parseCaracasDateTime(caracasDateStr(startDate), caracasTimeStr(startDate));
-    var endLocal   = parseCaracasDateTime(appState.endDate, appState.endTime);
-    if (isNaN(startLocal) || isNaN(endLocal)) { appState._saving = false; showToast('Fechas inválidas', 'warn'); render(); return; }
-    var midnightCrossing = false;
-    if (endLocal < startLocal) {
-        endLocal = new Date(endLocal.getTime() + 86400000);
-        midnightCrossing = true;
+    const { activeOutage, selectedMood, endDate, endTime, endIsNow, endNotes } = appState;
+    if (!activeOutage) return;
+    if (!selectedMood) { showToast('Selecciona cómo te sientes antes de registrar el regreso.', 'warn'); return; }
+    const result = resolveReturnTime(activeOutage.start, { date: endDate, time: endTime, isNow: endIsNow });
+    if (!result) { showToast('La hora de regreso debe ser posterior a la salida. Usa el botón "Ahora".', 'warn'); return; }
+    if (result.crossesMidnight) {
+        showToast(`La hora de regreso se aplicará al día siguiente (${caracasDateStr(result.end)}) porque cruza la medianoche.`, 'info');
     }
-    if (endLocal <= startLocal) {
-        appState._saving = false;
-        showToast('La hora de regreso debe ser posterior a la salida. Usa el botón "Ahora".', 'warn');
-        render();
-        return;
-    }
-    if (midnightCrossing) {
-        showToast('La hora de finalización se aplicará al día siguiente (' + caracasDateStr(endLocal) + ') porque cruza la medianoche.', 'info');
-    }
-    var completedOutage = {
-        ...appState.activeOutage,
-        end:              endLocal.toISOString(),
-        duration_minutes: (endLocal - startLocal) / 60000,
+    const outage = {
+        ...activeOutage,
+        end:              result.end.toISOString(),
+        duration_minutes: (result.end - new Date(activeOutage.start)) / 60000,
         type:             'corte',
-        mood:             appState.selectedMood || null,
-        notes:            appState.endNotes.trim() || null,
+        mood:             selectedMood,
+        notes:            endNotes.trim() || null,
     };
-    var response = await http.post('/api/outages', completedOutage);
-    if (!response.ok) { appState._saving = false; showToast('Error al guardar. Reintenta.', 'error'); render(); return; }
-    await http.delete('/api/active');
-    appState.outages.unshift(completedOutage);
-    appState._cacheVersion++;
-    appState.activeOutage = null;
-    appState.endDate      = getTodayDate();
-    appState.endTime      = getCurrentTime();
-    appState.selectedMood = null;
-    appState.endNotes     = '';
-    appState._saving = false;
-    render();
+    await saveChange({
+        apply: () => {
+            appState.outages      = withOutage(outage);
+            appState.activeOutage = null;
+            appState.selectedMood = null;
+            appState.endNotes     = '';
+            appState.endIsNow     = true;
+        },
+        send: () => http.post('/api/outages', outage), // el servidor cierra también el corte activo
+        success: `Corte guardado: ${formatDuration(outage.duration_minutes)}`,
+        failure: 'Error al guardar. Reintenta.',
+    });
 }
 
 async function recordFluctuation() {
     if (appState.activeOutage) { showToast('No es posible registrar una fluctuación mientras hay un corte activo.', 'warn'); return; }
-    const isoTime     = parseCaracasDateTime(appState.startDate, appState.startTime).toISOString();
-    const fluctuation = { id: generateId(), start: isoTime, end: isoTime, duration_minutes: 0, type: 'fluctuacion' };
-    const response    = await http.post('/api/outages', fluctuation);
-    if (!response.ok) { showToast('Error al registrar. Reintenta.', 'error'); return; }
-    appState.outages.unshift(fluctuation);
-    appState.outages.sort((a, b) => new Date(b.start) - new Date(a.start));
-    appState._cacheVersion++;
-    const button = document.getElementById('fluctuation-button');
-    if (button) {
-        button.textContent = '✓ Registrada';
-        button.disabled    = true;
-        button.style.opacity = '0.6';
-        setTimeout(render, 1200);
-    } else {
-        render();
-    }
+    const at = chosenStart();
+    if (isNaN(at)) { showToast('Fecha u hora inválida', 'warn'); return; }
+    const fluctuation = { id: generateId(), start: at.toISOString(), end: at.toISOString(), duration_minutes: 0, type: 'fluctuacion' };
+    await saveChange({
+        apply: () => { appState.outages = withOutage(fluctuation); appState.startIsNow = true; },
+        send: () => http.post('/api/outages', fluctuation),
+        success: 'Fluctuación registrada',
+        failure: 'Error al registrar. Reintenta.',
+    });
 }
 
 async function saveManualOutage() {
-    const { manualDate, manualStartTime, manualEndTime } = appState;
+    const { manualDate, manualStartTime, manualEndTime, manualNotes, selectedMood } = appState;
     if (!manualDate) { showToast('Completa todos los campos', 'warn'); return; }
-    if (!appState.selectedMood) { showToast('Selecciona cómo te sientes antes de guardar.', 'warn'); return; }
-    if (appState._saving) return;
-    appState._saving = true;
-    render();
-    var parsed = parseOutageDateTime(manualDate, manualStartTime, manualEndTime);
-    if (!parsed) { appState._saving = false; showToast('La hora de fin debe ser posterior al inicio', 'warn'); render(); return; }
+    if (!selectedMood) { showToast('Selecciona cómo te sientes antes de guardar.', 'warn'); return; }
+    const parsed = parseOutageDateTime(manualDate, manualStartTime, manualEndTime);
+    if (!parsed) { showToast('La hora de fin debe ser posterior al inicio', 'warn'); return; }
     const outage = {
         id:               generateId(),
         start:            parsed.start.toISOString(),
         end:              parsed.end.toISOString(),
         duration_minutes: parsed.durationMinutes,
         type:             'corte',
-        mood:             appState.selectedMood || null,
-        notes:            appState.manualNotes.trim() || null,
+        mood:             selectedMood,
+        notes:            manualNotes.trim() || null,
     };
-    const response = await http.post('/api/outages', outage);
-    if (!response.ok) { appState._saving = false; showToast('Error al guardar. Reintenta.', 'error'); render(); return; }
-    appState.outages.unshift(outage);
-    appState.outages.sort((a, b) => new Date(b.start) - new Date(a.start));
-    appState._cacheVersion++;
-    appState.manualStartTime = '00:00';
-    appState.manualEndTime   = '00:00';
-    appState.showManualForm  = false;
-    appState.selectedMood    = null;
-    appState.manualNotes     = '';
-    appState._saving = false;
-    render();
+    await saveChange({
+        apply: () => {
+            appState.outages         = withOutage(outage);
+            appState.manualStartTime = '00:00';
+            appState.manualEndTime   = '00:00';
+            appState.showManualForm  = false;
+            appState.selectedMood    = null;
+            appState.manualNotes     = '';
+        },
+        send: () => http.post('/api/outages', outage),
+        success: `Corte guardado: ${formatDuration(outage.duration_minutes)}`,
+        failure: 'Error al guardar. Reintenta.',
+    });
 }
 
 async function deleteOutage(id) {
-    if (appState._saving) return;
-    appState._saving = true;
-    render();
-    const response = await http.delete(`/api/outages/${id}`);
-    if (!response.ok) { appState._saving = false; showToast('Error al borrar. Reintenta.', 'error'); render(); return; }
-    appState.outages       = appState.outages.filter(o => o.id !== id);
-    appState._cacheVersion++;
-    appState.confirmDeleteId = null;
-    appState._saving = false;
-    render();
+    await saveChange({
+        apply: () => { appState.outages = appState.outages.filter(o => o.id !== id); appState.confirmDeleteId = null; },
+        send: () => http.delete(`/api/outages/${id}`),
+        success: 'Registro borrado',
+        failure: 'Error al borrar. Reintenta.',
+    });
 }
 
 async function openProfile() {
@@ -364,7 +387,11 @@ async function unlinkTelegram() {
 async function refreshCommunity() {
     communityState.isLoading = true;
     render();
-    communityState.data      = await http.get('/api/community');
+    try {
+        communityState.data = await http.get('/api/community');
+    } catch {
+        showToast('No se pudo cargar Comunidad. Reintenta.', 'error');
+    }
     communityState.isLoading = false;
     render();
 }
@@ -373,9 +400,9 @@ function setCurrentTab(tab) {
     appState.currentTab      = tab;
     appState.confirmDeleteId = null;
     appState.historyPage     = 1;
-    appState.startDate       = getTodayDate();
-    appState.startTime       = getCurrentTime();
-    if (tab === 'community' && !communityState.data) refreshCommunity();
+    appState.startIsNow      = true;
+    syncClockFields();
+    if (tab === 'community' && !communityState.data && !communityState.isLoading) refreshCommunity();
     render();
 }
 
@@ -385,24 +412,32 @@ function setForecastDay(day) {
     if (saveForecastDayChoice(appState, day, storage)) render();
 }
 
-function updateAppState(key, value) { appState[key] = value; render(); }
+// Escribir una fecha u hora a mano deja de seguir al reloj.
+function stopFollowingClock(key) {
+    if (/^start(Date|Time)$/.test(key)) appState.startIsNow = false;
+    if (/^end(Date|Time)$/.test(key))   appState.endIsNow = false;
+}
+
+function updateAppState(key, value) { appState[key] = value; stopFollowingClock(key); render(); }
 function updateAuthState(key, value) { authState[key] = value; authState.errorMessage = ''; render(); }
 
 function setTimeHour(stateKey, hour) {
     const parts = (appState[stateKey] || '00:00').split(':');
     appState[stateKey] = `${hour}:${parts[1] || '00'}`;
+    stopFollowingClock(stateKey);
     render();
 }
 
 function setTimeMinute(stateKey, minute) {
     const parts = (appState[stateKey] || '00:00').split(':');
     appState[stateKey] = `${parts[0] || '00'}:${minute}`;
+    stopFollowingClock(stateKey);
     render();
 }
 
 function requestDeleteConfirmation(id) { appState.confirmDeleteId = id; render(); }
 function cancelDeleteRequest() { appState.confirmDeleteId = null; render(); }
-function syncEndTimeToNow() { appState.endDate = getTodayDate(); appState.endTime = getCurrentTime(); render(); }
+function syncEndTimeToNow() { appState.endIsNow = true; syncClockFields(); render(); }
 
 function startEditOutage(outage) {
     const s = new Date(outage.start);
@@ -421,11 +456,8 @@ function cancelEdit() { appState.editOutageId = null; render(); }
 
 async function saveEditOutage() {
     const { editOutageId, editDate, editStartTime, editEndTime, editMood, editNotes } = appState;
-    var parsed = parseOutageDateTime(editDate, editStartTime, editEndTime);
+    const parsed = parseOutageDateTime(editDate, editStartTime, editEndTime);
     if (!parsed) { showToast('La hora de fin debe ser posterior al inicio', 'warn'); return; }
-    if (appState._saving) return;
-    appState._saving = true;
-    render();
     const updated = {
         id: editOutageId,
         start: parsed.start.toISOString(),
@@ -435,13 +467,12 @@ async function saveEditOutage() {
         mood: editMood,
         notes: editNotes.trim() || null,
     };
-    const response = await http.post('/api/outages', updated);
-    if (!response.ok) { appState._saving = false; showToast('Error al guardar. Reintenta.', 'error'); render(); return; }
-    const idx = appState.outages.findIndex(o => o.id === editOutageId);
-    if (idx !== -1) { appState.outages[idx] = { ...appState.outages[idx], ...updated }; appState._cacheVersion++; }
-    appState.editOutageId = null;
-    appState._saving = false;
-    render();
+    await saveChange({
+        apply: () => { appState.outages = withOutage(updated); appState.editOutageId = null; },
+        send: () => http.post('/api/outages', updated),
+        success: 'Cambios guardados',
+        failure: 'Error al guardar. Reintenta.',
+    });
 }
 
 function togglePasswordVisibility(id) {
@@ -457,11 +488,15 @@ async function resetPassword() {
         render();
         return;
     }
+    if (authState.isSubmitting) return;
+    authState.isSubmitting = true;
+    render();
     const response = await http.post('/api/auth/reset-password', {
         token: authState.resetToken,
         password: authState.resetPassword,
     });
     const body = await response.json();
+    authState.isSubmitting = false;
     if (!response.ok) { authState.resetError = body.error; render(); return; }
     authState.resetSuccess = true;
     authState.resetMode    = false;
@@ -510,7 +545,7 @@ function checkSessionExpiry() {
 }
 
 window.addEventListener('beforeunload', e => {
-    if (appState.activeOutage) { e.preventDefault(); e.returnValue = ''; }
+    if (appState._saving) { e.preventDefault(); e.returnValue = ''; } // solo si queda algo por guardar
 });
 
 async function registerPushSubscription() {
@@ -558,9 +593,10 @@ function selectMood(value) {
         var mood = MOOD_OPTIONS.find(function(m) { return m.value === val; });
         if (!mood) return;
         btn.classList.toggle('selected', isSelected);
+        btn.setAttribute('aria-pressed', isSelected);
         btn.style.borderColor = isSelected ? mood.color : 'var(--border)';
         var label = btn.querySelector('div:last-child');
-        if (label) label.style.color = isSelected ? mood.color : 'var(--text3)';
+        if (label) label.style.color = isSelected ? mood.color : 'var(--text2)';
     });
 }
 
@@ -576,7 +612,7 @@ function selectEditMood(value) {
         btn.classList.toggle('selected', isSelected);
         btn.style.borderColor = isSelected ? mood.color : 'var(--border)';
         var label = btn.querySelector('div:last-child');
-        if (label) label.style.color = isSelected ? mood.color : 'var(--text3)';
+        if (label) label.style.color = isSelected ? mood.color : 'var(--text2)';
     });
 }
 

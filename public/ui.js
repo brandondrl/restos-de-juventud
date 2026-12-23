@@ -2,10 +2,10 @@ function buildMoodPicker() {
     const buttons = MOOD_OPTIONS.map(mood => {
         const isSelected  = appState.selectedMood === mood.value;
         const borderColor = isSelected ? mood.color : 'var(--border)';
-        const labelColor  = isSelected ? mood.color : 'var(--text3)';
+        const labelColor  = isSelected ? mood.color : 'var(--text2)';
         return `<button class="mood-btn${isSelected ? ' selected' : ''}"
             style="border-color:${borderColor}"
-            data-mood-value="${mood.value}"
+            data-mood-value="${mood.value}" aria-pressed="${isSelected}"
             onclick="selectMood(${mood.value})">
             <div>${mood.emoji}</div>
             <div style="color:${labelColor}">${mood.label}</div>
@@ -34,11 +34,11 @@ function buildMoodGauge(moodData) {
     const opacity  = moodData ? '0.92' : '0.18';
     const segments = MOOD_OPTIONS.map((mood, i) => arcSegment(180 - i * 36, 180 - (i + 1) * 36, mood.color, opacity)).join('');
     if (!moodData) {
-        return `<svg viewBox="0 0 200 125" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
+        return `<svg viewBox="0 0 200 138" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
             ${segments}
             <circle cx="${cx}" cy="${cy}" r="5" fill="#1e293b" stroke="#334155" stroke-width="2"/>
-            <text x="${cx}" y="108" text-anchor="middle" fill="#475569" font-size="12" font-family="system-ui">Sin datos aún</text>
-            <text x="${cx}" y="122" text-anchor="middle" fill="#334155" font-size="10" font-family="system-ui">Registra tu estado de ánimo para verlo aquí</text>
+            <text x="${cx}" y="112" text-anchor="middle" fill="var(--text2)" font-size="12" font-family="system-ui">Sin datos aún</text>
+            <text x="${cx}" y="130" text-anchor="middle" fill="var(--text2)" font-size="11" font-family="system-ui">Aparecerá al guardar un corte</text>
         </svg>`;
     }
     const { average, totalCount } = moodData;
@@ -49,12 +49,12 @@ function buildMoodGauge(moodData) {
     const currentMood  = MOOD_OPTIONS[moodIndex];
     const countLabel   = `${totalCount} registro${totalCount !== 1 ? 's' : ''}`;
     const f = v => v.toFixed(2);
-    return `<svg viewBox="0 0 200 125" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
+    return `<svg viewBox="0 0 200 138" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
         ${segments}
         <line x1="${cx}" y1="${cy}" x2="${f(nx)}" y2="${f(ny)}" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
         <circle cx="${cx}" cy="${cy}" r="5" fill="white"/>
-        <text x="${cx}" y="108" text-anchor="middle" fill="white" font-size="26" font-weight="700" font-family="system-ui">${displayValue}</text>
-        <text x="${cx}" y="122" text-anchor="middle" fill="${currentMood.color}" font-size="12" font-weight="600" font-family="system-ui">${currentMood.label} &middot; <tspan fill="#475569" font-weight="400">${countLabel}</tspan></text>
+        <text x="${cx}" y="117" text-anchor="middle" fill="white" font-size="24" font-weight="700" font-family="system-ui">${displayValue}</text>
+        <text x="${cx}" y="134" text-anchor="middle" fill="${currentMood.color}" font-size="12" font-weight="600" font-family="system-ui">${currentMood.label} &middot; <tspan fill="var(--text2)" font-weight="400">${countLabel}</tspan></text>
     </svg>`;
 }
 
@@ -68,7 +68,7 @@ function buildConsecutiveOutageCard(outages) {
             <span style="font-size:28px;font-weight:700;color:${color}">${status.percent}%</span>
             <span style="font-size:12px;color:var(--text2)">de otro corte en las próximas ${status.hoursAhead}h</span>
         </div>
-        <div style="font-size:11px;color:var(--text3);margin-top:4px">Basado en ${status.sampleSize} intervalos entre cortes anteriores</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:4px">Basado en ${status.sampleSize} intervalos entre cortes anteriores</div>
     </div>`;
 }
 
@@ -139,7 +139,7 @@ function buildTelegramSection() {
                 <div style="font-size:14px;color:var(--grn-t)">&#10003; Telegram vinculado</div>
                 <div style="font-size:12px;color:var(--text3)">@RestosDeJuventudBot</div>
             </div>
-            <button class="bno" style="font-size:12px;padding:5px 12px" onclick="unlinkTelegram()">Desvincular</button>
+            <button class="bno" onclick="unlinkTelegram()">Desvincular</button>
         </div>`;
     }
     if (telegramToken) {
@@ -160,15 +160,15 @@ function buildTelegramSection() {
                 <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg>
                 Abrir bot en Telegram
             </a>
-            <div style="font-size:11px;color:var(--text3);margin-top:6px">Al abrir el bot, el código se enviará automáticamente.</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:6px">Al abrir el bot, el código se enviará automáticamente.</div>
         </div>`;
     }
     return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
         <button class="bsm" onclick="generateTelegramToken()" ${telegramTokenLoading ? 'disabled' : ''}>
             <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg>
-            ${telegramTokenLoading ? 'Generando...' : 'Vincular Telegram'}
+            ${telegramTokenLoading ? 'Generando…' : 'Vincular Telegram'}
         </button>
-        <div style="font-size:11px;color:var(--text3);margin-top:5px">Recibe alertas y registra cortes sin abrir la app.</div>
+        <div style="font-size:12px;color:var(--text3);margin-top:5px">Recibe alertas y registra cortes sin abrir la app.</div>
     </div>`;
 }
 
@@ -177,7 +177,7 @@ function skEl(width, height, extra) {
 }
 
 function authSkeleton() {
-    return '<div class="auth-wrap"><div class="auth-card">' +
+    return '<main class="auth-wrap"><div class="auth-card">' +
         '<div style="display:flex;align-items:center;gap:10px;margin-bottom:24px">' +
             skEl('26px', '26px', 'border-radius:50%') +
             skEl('160px', '16px') +
@@ -206,61 +206,61 @@ function render() {
 function renderAuthScreen() {
     if (authState.resetMode) {
         const resetErrorBanner = authState.resetError
-            ? `<div class="auth-err">${escapeHtml(authState.resetError)}</div>`
+            ? `<div class="auth-err" role="alert">${escapeHtml(authState.resetError)}</div>`
             : '';
-        return `<div class="auth-wrap"><div class="auth-card">
+        return `<main class="auth-wrap"><div class="auth-card">
             <div class="auth-logo">
                 <svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:#f59e0b;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 <div>
-                    <div class="auth-title">Nueva contraseña</div>
+                    <h1 class="auth-title">Nueva contraseña</h1>
                     <div style="font-size:12px;color:var(--text2)">${authState.resetUsername ? 'Cuenta: @' + escapeHtml(authState.resetUsername) : 'Restos de Juventud'}</div>
                 </div>
             </div>
             ${resetErrorBanner}
             <div class="field"><label>Contraseña nueva <span style="color:var(--text3)">(mín. 6 caracteres)</span></label>
                 <div style="position:relative">
-                    <input id="reset-pass" type="password" value="${escapeHtml(authState.resetPassword)}"
+                    <input aria-label="Contraseña nueva" id="reset-pass" type="password" value="${escapeHtml(authState.resetPassword)}"
                         oninput="authState.resetPassword = this.value"
                         onkeydown="if (event.key === 'Enter') resetPassword()"
-                        style="padding-right:40px;width:100%">
-                    <button type="button" class="bicon" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:none;width:28px;height:28px"
+                        style="padding-right:52px;width:100%">
+                    <button type="button" class="bicon bicon-in" aria-label="Mostrar u ocultar la contraseña"
                         onclick="togglePasswordVisibility('reset-pass')">${ICONS.eye}</button>
                 </div>
             </div>
-            <button class="bmain bdanger" onclick="resetPassword()">${ICONS.bolt}Cambiar contraseña</button>
-        </div></div>`;
+            <button class="bmain bdanger" onclick="resetPassword()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Guardando…' : 'Cambiar contraseña'}</button>
+        </div></main>`;
     }
     const isLoginTab  = authState.activeTab === 'login';
     const errorBanner = authState.errorMessage
-        ? `<div class="auth-err">${escapeHtml(authState.errorMessage)}</div>`
+        ? `<div class="auth-err" role="alert">${escapeHtml(authState.errorMessage)}</div>`
         : '';
     const loginForm = `
         <div class="field"><label>Usuario</label>
-            <input autocomplete="username" placeholder="tu_usuario" value="${escapeHtml(authState.loginForm.username)}"
+            <input aria-label="Usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="tu_usuario" value="${escapeHtml(authState.loginForm.username)}"
                 oninput="authState.loginForm.username = this.value">
         </div>
         <div class="field"><label>Contraseña</label>
             <div style="position:relative">
-                <input id="login-pass" type="password" autocomplete="current-password" value="${escapeHtml(authState.loginForm.password)}"
+                <input aria-label="Contraseña" id="login-pass" type="password" autocomplete="current-password" value="${escapeHtml(authState.loginForm.password)}"
                     oninput="authState.loginForm.password = this.value"
                     onkeydown="if (event.key === 'Enter') login()"
-                    style="padding-right:40px;width:100%">
-                <button type="button" class="bicon" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:none;width:28px;height:28px"
+                    style="padding-right:52px;width:100%">
+                <button type="button" class="bicon bicon-in" aria-label="Mostrar u ocultar la contraseña"
                     onclick="togglePasswordVisibility('login-pass')">${ICONS.eye}</button>
             </div>
         </div>
-        <button class="bmain bdanger" style="margin-top:4px" onclick="login()">${ICONS.bolt}Entrar</button>`;
+        <button class="bmain bdanger" style="margin-top:4px" onclick="login()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Entrando…' : 'Entrar'}</button>`;
     const registerForm = `
         <div class="field"><label>Usuario</label>
-            <input autocomplete="username" placeholder="mi_usuario" value="${escapeHtml(authState.registerForm.username)}"
+            <input aria-label="Usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="mi_usuario" value="${escapeHtml(authState.registerForm.username)}"
                 oninput="authState.registerForm.username = this.value">
         </div>
         <div class="field"><label>Contraseña <span style="color:var(--text3)">(mín. 6 caracteres)</span></label>
             <div style="position:relative">
-                <input id="reg-pass" type="password" autocomplete="new-password" value="${escapeHtml(authState.registerForm.password)}"
+                <input aria-label="Contraseña" id="reg-pass" type="password" autocomplete="new-password" value="${escapeHtml(authState.registerForm.password)}"
                     oninput="authState.registerForm.password = this.value"
-                    style="padding-right:40px;width:100%">
-                <button type="button" class="bicon" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:none;width:28px;height:28px"
+                    style="padding-right:52px;width:100%">
+                <button type="button" class="bicon bicon-in" aria-label="Mostrar u ocultar la contraseña"
                     onclick="togglePasswordVisibility('reg-pass')">${ICONS.eye}</button>
             </div>
         </div>
@@ -272,13 +272,13 @@ function renderAuthScreen() {
                 ${buildZoneSelect('authState.registerForm.zone', authState.registerForm.zone)}
             </div>
         </div>
-        <button class="bmain bsuccess" onclick="register()">${ICONS.bolt}Crear cuenta</button>
+        <button class="bmain bsuccess" onclick="register()" ${authState.isSubmitting ? 'disabled' : ''}>${ICONS.bolt}${authState.isSubmitting ? 'Creando cuenta…' : 'Crear cuenta'}</button>
         <p class="auth-note">Tu actividad será visible en Comunidad si mantienes el perfil público.</p>`;
-    return `<div class="auth-wrap"><div class="auth-card">
+    return `<main class="auth-wrap"><div class="auth-card">
         <div class="auth-logo">
             <svg viewBox="0 0 24 24" style="width:26px;height:26px;stroke:#f59e0b;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <div>
-                <div class="auth-title">Restos de Juventud</div>
+                <h1 class="auth-title">Restos de Juventud</h1>
                 <div style="font-size:12px;color:var(--text2)">Monitor de cortes eléctricos</div>
             </div>
         </div>
@@ -293,7 +293,7 @@ function renderAuthScreen() {
             ¿Olvidaste tu contraseña? Usa /resetpass en <a href="https://t.me/RestosDeJuventudBot" target="_blank" style="color:var(--amber)">@RestosDeJuventudBot</a>
             <br>¿Algún problema? <a href="https://t.me/RestosDeJuventudBot" target="_blank" style="color:var(--text2)">Contáctame por Telegram</a>
         </p>
-    </div></div>`;
+    </div></main>`;
 }
 
 function renderApp() {
@@ -326,7 +326,7 @@ function renderApp() {
         { id: 'history',   icon: ICONS.history,   label: 'Historial' },
     ];
     const tabButtons  = navTabs.map(tab =>
-        `<button class="tab ${currentTab === tab.id ? 'active' : ''}" onclick="setCurrentTab('${tab.id}')">${tab.icon}${tab.label}</button>`
+        `<button class="tab ${currentTab === tab.id ? 'active' : ''}" ${currentTab === tab.id ? 'aria-current="page"' : ''} onclick="setCurrentTab('${tab.id}')">${tab.icon}${tab.label}</button>`
     ).join('');
     const badgeClass  = activeOutage ? 'badge boff' : 'badge bon';
     const badgeText   = activeOutage ? `Sin luz &middot; ${formatDuration(minutesWithoutPower)}` : 'Con luz';
@@ -337,7 +337,7 @@ function renderApp() {
     if (currentTab === 'community') tabContent = renderCommunityTab(now);
     if (currentTab === 'history')   tabContent = renderHistoryTab(now);
     const profileOverlay = profileState.isOpen ? renderProfileOverlay() : '';
-    const activeBanner = activeOutage ? `
+    const activeBanner = activeOutage && currentTab !== 'log' ? `
         <div class="active-banner">
             <span>⚡ CORTE ACTIVO — ¿Ya regresó la luz?</span>
             <button onclick="setCurrentTab('log')">Registrar →</button>
@@ -348,23 +348,25 @@ function renderApp() {
             ? `<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:#fdba74;padding:8px 12px;font-size:13px;text-align:center">La sesión está por expirar. Reintentando renovación automática…</div>`
             : '';
     return `
-        <div class="header">
+        <header class="header">
             <div class="hleft">
                 <svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:#f59e0b;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 <div>
-                    <div class="htitle">Monitor de Cortes</div>
-                    <div class="hsub">${caracasLocaleDateStr(now, 'es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+                    <h1 class="htitle">Monitor de Cortes</h1>
+                    <div class="hsub">${caracasLocaleDateStr(now, 'es-ES', { weekday: 'short', day: 'numeric', month: 'long' })}</div>
                 </div>
             </div>
             <div class="hright">
                 <div class="${badgeClass}"><div class="dot"></div>${badgeText}</div>
-                <button class="profile-btn" onclick="openProfile()">@${escapeHtml(authState.currentUser.username)}</button>
+                <button class="profile-btn" aria-label="Perfil de @${escapeHtml(authState.currentUser.username)}" onclick="openProfile()"><span class="profile-initial">${escapeHtml(authState.currentUser.username.charAt(0).toUpperCase())}</span><span class="profile-name">@${escapeHtml(authState.currentUser.username)}</span></button>
             </div>
-        </div>
-        ${sessionBanner}
-        <div class="tabs">${tabButtons}</div>
-        ${activeBanner}
-        <div class="content">${tabContent}</div>
+        </header>
+        <nav class="tabs" aria-label="Secciones">${tabButtons}</nav>
+        <main>
+            ${sessionBanner}
+            ${activeBanner}
+            <div class="content">${tabContent}</div>
+        </main>
         ${profileOverlay}`;
 }
 
@@ -425,7 +427,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
                 ¿Prefieres registrar desde el teléfono? Usa el bot de Telegram:
                 <a href="https://t.me/RestosDeJuventudBot" target="_blank" style="color:var(--amber);text-decoration:none;font-weight:600">@RestosDeJuventudBot</a>
             </div>
-            <button class="fab fab-on" onclick="setCurrentTab('log')">${ICONS.plus}</button>`;
+            <button class="fab fab-on" aria-label="Registrar" onclick="setCurrentTab('log')">${ICONS.plus}</button>`;
     }
     const dayName          = DAYS_FULL[caracasGetDay(now)].toUpperCase();
     const tomorrowForecast = cachedTomorrowForecast(heatmap, now);
@@ -443,7 +445,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
                 <div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden">
                     <div style="height:100%;width:${progress.percent}%;background:var(--amber);border-radius:3px"></div>
                 </div>
-                <div style="font-size:11px;color:var(--text3);margin-top:5px">
+                <div style="font-size:12px;color:var(--text3);margin-top:5px">
                     Día ${progress.days} de ${progress.daysNeeded} — ${daysLeft === 1 ? 'falta ~1 día' : `faltan ~${daysLeft} días`} para predicciones confiables
                 </div>
             </div>`;
@@ -507,7 +509,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
         const currentSlot = heatmap[`${caracasGetDay(now)}_${caracasGetHours(now)}`] || { probability: 0, confidence: 0 };
         const currentProb = adjustedProbability(currentSlot.probability, currentSlot.confidence);
         const confidenceInfo = currentSlot.confidence >= 0.15 ? ` &middot; ${Math.round(currentProb * 100)}%` : '';
-        const nowLine = `<div style="margin-top:8px;font-size:12px;color:#94a3b8">
+        const nowLine = `<div style="margin-top:8px;font-size:12px;color:var(--text2)">
                 Ahora (${padZero(caracasGetHours(now))}:00):
                 <span style="font-weight:600;color:${riskColor(currentProb)}">${riskLabel(currentProb, currentSlot.confidence)}${confidenceInfo}</span>
             </div>`;
@@ -520,7 +522,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
     }
     const emptyState     = appState.outages.length === 0
         ? `<div class="empty">${ICONS.plugOff}<p>Sin registros. Toca + para comenzar.</p></div>` : '';
-    const floatingButton = `<button class="fab ${appState.activeOutage ? 'fab-off' : 'fab-on'}" onclick="setCurrentTab('log')">${appState.activeOutage ? ICONS.bulb : ICONS.plus}</button>`;
+    const floatingButton = `<button class="fab ${appState.activeOutage ? 'fab-off' : 'fab-on'}" aria-label="${appState.activeOutage ? 'Registrar regreso de la luz' : 'Registrar corte o fluctuación'}" onclick="setCurrentTab('log')">${appState.activeOutage ? ICONS.bulb : ICONS.plus}</button>`;
     let tomorrowContent;
     if (!tomorrowForecast) {
         tomorrowContent = `<div style="font-size:12px;color:var(--text3)">Sin datos suficientes.</div>`;
@@ -530,7 +532,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
         const tmLevelColor = tomorrowForecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
         tomorrowContent = `
             <div style="font-size:13px;font-weight:600;margin-bottom:4px">${tomorrowForecast.ranges}</div>
-            <div style="font-size:11px;color:${tmLevelColor}">${padZero(tomorrowForecast.peakHour)}:00 &middot; ${tomorrowForecast.peakPercent}% &middot; ${tomorrowForecast.peakLevel}</div>`;
+            <div style="font-size:12px;color:${tmLevelColor}">${padZero(tomorrowForecast.peakHour)}:00 &middot; ${tomorrowForecast.peakPercent}% &middot; ${tomorrowForecast.peakLevel}</div>`;
     }
     return `
         <div class="forecast-card" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
@@ -578,13 +580,13 @@ function buildReturnCard(minutesWithoutPower) {
         const color = p >= 70 ? 'var(--grn-t)' : p >= 40 ? 'var(--amber2)' : 'var(--text2)';
         return `<div style="text-align:center;padding:8px 4px;background:var(--bg3);border-radius:var(--rs)">
             <div style="font-size:15px;font-weight:700;color:${color}">${p}%</div>
-            <div style="font-size:10px;color:var(--text3);margin-top:2px">${minutes < 60 ? `${minutes} min` : `${minutes / 60}h`}</div>
+            <div style="font-size:12px;color:var(--text2);margin-top:2px">${minutes < 60 ? `${minutes} min` : `${minutes / 60}h`}</div>
         </div>`;
     }).join('') : '';
     const estimateHtml = estimate
-        ? `<div style="font-size:11px;color:var(--text2);margin-bottom:7px;font-weight:600;letter-spacing:.05em">PROBABILIDAD DE QUE VUELVA EN LOS PRÓXIMOS</div>
+        ? `<div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600;letter-spacing:.05em">PROBABILIDAD DE QUE VUELVA EN LOS PRÓXIMOS</div>
            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
-           <div style="font-size:10px;color:var(--text3);line-height:1.5">Suele volver en unas ${formatDuration(estimate.remainingMinutes)}. Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>`
+           <div style="font-size:12px;color:var(--text3);line-height:1.5">Suele volver en unas ${formatDuration(estimate.remainingMinutes)}. Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>`
         : `<div style="font-size:12px;color:var(--text2)">Ya duró más que casi todos tus cortes recientes: no hay con qué estimar cuándo vuelve.</div>`;
     return `<div class="card" style="margin-bottom:12px">
         <div class="slabel">ESTIMACIÓN DE RETORNO</div>
@@ -606,10 +608,10 @@ function renderLogTab(minutesWithoutPower) {
     const startCard = `<div class="card card-red">
         <div class="slabel">REGISTRAR SALIDA DE LUZ</div>
         <div class="trow">
-            <div class="ff"><label>Fecha</label><input type="date" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
+            <div class="ff"><label>Fecha</label><input aria-label="Fecha" type="date" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
             <div class="ff"><label>Hora</label>${buildTimePicker('startTime', startTime)}</div>
         </div>
-        <button class="bmain bdanger" onclick="startOutage()">${ICONS.boltOff}Se fue la luz</button>
+        <button class="bmain bdanger" onclick="startOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? ICONS.clock + 'Guardando…' : ICONS.boltOff + 'Se fue la luz'}</button>
     </div>`;
     const endCard = `<div class="card card-red">
         <div class="abanner">
@@ -620,7 +622,7 @@ function renderLogTab(minutesWithoutPower) {
         <div class="trow-now">
             <div class="ff input-fecha">
                 <label>Fecha</label>
-                <input type="date" value="${endDate}" onchange="updateAppState('endDate', this.value)">
+                <input aria-label="Fecha" type="date" value="${endDate}" onchange="updateAppState('endDate', this.value)">
             </div>
             <div class="ff">
                 <label>Hora</label>
@@ -631,9 +633,9 @@ function renderLogTab(minutesWithoutPower) {
             </div>
         </div>
         ${buildMoodPicker()}
-        <textarea class="notes-input" maxlength="120" placeholder="Nota opcional..."
+        <textarea class="notes-input" aria-label="Nota opcional" maxlength="120" placeholder="Nota opcional..."
             oninput="appState.endNotes = this.value">${escapeHtml(appState.endNotes)}</textarea>
-        <button class="bmain bsuccess" style="margin-top:10px" onclick="endOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? ICONS.clock + 'Guardando...' : ICONS.bulb + 'Volvió la luz'}</button>
+        <button class="bmain bsuccess" style="margin-top:10px" onclick="endOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? ICONS.clock + 'Guardando…' : ICONS.bulb + 'Volvió la luz'}</button>
     </div>`;
     let survivalCard = '';
     if (activeOutage) {
@@ -646,13 +648,13 @@ function renderLogTab(minutesWithoutPower) {
     </div>`;
     const fluctuationFields = `<p style="font-size:13px;color:var(--text2);margin-bottom:10px">Bajón, pico o microcorte que disparó el protector (&lt;1 min).</p>
         <div class="trow">
-            <div class="ff"><label>Fecha</label><input type="date" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
+            <div class="ff"><label>Fecha</label><input aria-label="Fecha" type="date" value="${startDate}" onchange="updateAppState('startDate', this.value)"></div>
             <div class="ff"><label>Hora</label>${buildTimePicker('startTime', startTime)}</div>
         </div>`;
     const fluctuationCard = `<div class="card card-ora" style="${fluctuationDisabled ? 'opacity:.6' : ''}">
         <div class="slabel" style="color:var(--ora-t)">REGISTRAR FLUCTUACIÓN</div>
         ${fluctuationDisabled ? disabledWarning : fluctuationFields}
-        <button id="fluctuation-button" class="bmain borange" ${fluctuationDisabled ? 'disabled' : 'onclick="recordFluctuation()"'}>${ICONS.zap}Registrar fluctuación</button>
+        <button class="bmain borange" onclick="recordFluctuation()" ${fluctuationDisabled || appState._saving ? 'disabled' : ''}>${ICONS.zap}${appState._saving && !fluctuationDisabled ? 'Guardando…' : 'Registrar fluctuación'}</button>
     </div>`;
     let manualFormContent = '';
     if (showManualForm) {
@@ -660,18 +662,18 @@ function renderLogTab(minutesWithoutPower) {
         const manualEnd       = new Date(`${manualDate}T${manualEndTime}`);
         const duration        = !isNaN(manualStart) && !isNaN(manualEnd) ? (manualEnd - manualStart) / 60000 : 0;
         const durationPreview = duration > 0
-            ? `<div style="font-size:12px;color:#94a3b8;margin-bottom:10px">Duración: ${formatDuration(duration)}</div>` : '';
+            ? `<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Duración: ${formatDuration(duration)}</div>` : '';
         manualFormContent = `<div style="margin-top:14px">
             <div class="trow3">
-                <div class="field" style="margin:0"><label>Fecha</label><input type="date" value="${manualDate}" onchange="updateAppState('manualDate', this.value)"></div>
+                <div class="field" style="margin:0"><label>Fecha</label><input aria-label="Fecha" type="date" value="${manualDate}" onchange="updateAppState('manualDate', this.value)"></div>
                 <div class="field" style="margin:0"><label>Inicio</label>${buildTimePicker('manualStartTime', manualStartTime)}</div>
                 <div class="field" style="margin:0"><label>Fin</label>${buildTimePicker('manualEndTime', manualEndTime)}</div>
             </div>
             ${durationPreview}
             ${buildMoodPicker()}
-            <textarea class="notes-input" maxlength="120" placeholder="Nota opcional..."
+            <textarea class="notes-input" aria-label="Nota opcional" maxlength="120" placeholder="Nota opcional..."
                 oninput="appState.manualNotes = this.value">${escapeHtml(appState.manualNotes)}</textarea>
-            <button class="bsm" style="margin-top:10px" onclick="saveManualOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Guardando...' : 'Guardar'}</button>
+            <button class="bsm" style="margin-top:10px" onclick="saveManualOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Guardando…' : 'Guardar'}</button>
         </div>`;
     }
     const toggleIcon = showManualForm ? ICONS.chevUp : ICONS.chevDown;
@@ -730,11 +732,11 @@ function communitySkeleton() {
 }
 
 function renderCommunityTab(now) {
-    if (!communityState.data && !communityState.isLoading) {
-        refreshCommunity();
-        return communitySkeleton();
-    }
     if (communityState.isLoading) return communitySkeleton();
+    if (!communityState.data) {
+        return `<div class="empty">${ICONS.users}<p>No se pudo cargar Comunidad.</p>
+            <button class="bmore" onclick="refreshCommunity()">Reintentar</button></div>`;
+    }
     const { active: activeUsers, todayOutages, totals } = communityState.data;
     const myCity = authState.currentUser?.city || '';
     const totalsGrid = `<div class="community-totals-grid">
@@ -815,10 +817,10 @@ function renderHistoryTab(now) {
     const completedOutages = appState.outages.filter(o => o.end && (o.type || 'corte') === 'corte');
     const fluctuations     = appState.outages.filter(o => (o.type || 'corte') === 'fluctuacion');
     const totalMinutes     = completedOutages.reduce((sum, o) => sum + (o.duration_minutes || 0), 0);
-    const summary = `<div style="font-size:13px;color:#94a3b8;margin-bottom:12px">
+    const summary = `<div style="font-size:13px;color:var(--text2);margin-bottom:12px">
         ${completedOutages.length} corte${completedOutages.length !== 1 ? 's' : ''}
         &middot; ${formatDuration(totalMinutes)} sin luz
-        &middot; ${fluctuations.length} fluctuación${fluctuations.length !== 1 ? 'es' : ''}
+        &middot; ${fluctuations.length} ${fluctuations.length !== 1 ? 'fluctuaciones' : 'fluctuación'}
     </div>`;
     if (appState.outages.length === 0) {
         return summary + `<div class="empty">${ICONS.history}<p>Sin registros aún.</p></div>`;
@@ -844,13 +846,13 @@ function renderHistoryTab(now) {
               </div>`;
         const canEdit = !isFluctuation && !isActive && outage.end;
         const deleteControls = isPendingDelete
-            ? `<div style="display:flex;gap:4px">
-                <button class="byes" onclick="deleteOutage('${escapeHtml(outage.id)}')" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Borrando...' : 'Sí'}</button>
+            ? `<div class="hactions">
+                <button class="byes" onclick="deleteOutage('${escapeHtml(outage.id)}')" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Borrando…' : 'Sí'}</button>
                 <button class="bno"  onclick="cancelDeleteRequest()">No</button>
               </div>`
-            : `<div style="display:flex;gap:4px">
-                ${canEdit ? `<button class="bicon" onclick="startEditOutage(JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(outage))}')))">${ICONS.pencil}</button>` : ''}
-                <button class="bicon" onclick="requestDeleteConfirmation('${escapeHtml(outage.id)}')">${ICONS.trash}</button>
+            : `<div class="hactions">
+                ${canEdit ? `<button class="bicon" aria-label="Editar" onclick="startEditOutage(JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(outage))}')))">${ICONS.pencil}</button>` : ''}
+                <button class="bicon" aria-label="Borrar" onclick="requestDeleteConfirmation('${escapeHtml(outage.id)}')">${ICONS.trash}</button>
               </div>`;
 
         if (isEditing) {
@@ -858,23 +860,23 @@ function renderHistoryTab(now) {
                 const sel = appState.editMood === mood.value;
                 return `<button class="mood-btn edit-mood-btn${sel ? ' selected' : ''}"
                     style="border-color:${sel ? mood.color : 'var(--border)'}"
-                    data-mood-value="${mood.value}"
+                    data-mood-value="${mood.value}" aria-pressed="${sel}"
                     onclick="selectEditMood(${mood.value})">
                     <div>${mood.emoji}</div>
-                    <div style="color:${sel ? mood.color : 'var(--text3)'}">${mood.label}</div>
+                    <div style="color:${sel ? mood.color : 'var(--text2)'}">${mood.label}</div>
                 </button>`;
             }).join('');
             return `<div class="hitem">
                 <div style="width:100%">
                     <div class="trow3">
-                        <div class="field" style="margin:0"><label>Fecha</label><input type="date" value="${appState.editDate}" onchange="appState.editDate = this.value; render()"></div>
+                        <div class="field" style="margin:0"><label>Fecha</label><input aria-label="Fecha" type="date" value="${appState.editDate}" onchange="appState.editDate = this.value; render()"></div>
                         <div class="field" style="margin:0"><label>Inicio</label>${buildTimePicker('editStartTime', appState.editStartTime)}</div>
                         <div class="field" style="margin:0"><label>Fin</label>${buildTimePicker('editEndTime', appState.editEndTime)}</div>
                     </div>
                     <div class="mood-row">${editMoodButtons}</div>
-                    <textarea class="notes-input" placeholder="Nota opcional..." maxlength="120" oninput="appState.editNotes = this.value">${escapeHtml(appState.editNotes)}</textarea>
+                    <textarea class="notes-input" aria-label="Nota opcional" placeholder="Nota opcional..." maxlength="120" oninput="appState.editNotes = this.value">${escapeHtml(appState.editNotes)}</textarea>
                     <div style="display:flex;gap:8px;margin-top:10px">
-                        <button class="bsm" onclick="saveEditOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Guardando...' : 'Guardar'}</button>
+                        <button class="bsm" onclick="saveEditOutage()" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Guardando…' : 'Guardar'}</button>
                         <button class="bno" onclick="cancelEdit()">Cancelar</button>
                     </div>
                 </div>
@@ -917,10 +919,10 @@ function renderProfileOverlay() {
     } else if (profileState.profileData) {
         const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">&#10003; Cambios guardados</div>` : '';
         const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">&#10003; Contraseña actualizada</div>` : '';
-        const passwordError   = profileState.passwordError   ? `<div class="auth-err">${escapeHtml(profileState.passwordError)}</div>` : '';
+        const passwordError   = profileState.passwordError   ? `<div class="auth-err" role="alert">${escapeHtml(profileState.passwordError)}</div>` : '';
         const deleteConfirm   = profileState.confirmDelete
             ? `<div style="font-size:13px;color:var(--red-t);margin-bottom:8px;font-weight:600">¿Seguro? Se borrarán ${stats.total_cortes} cortes y ${stats.total_flucs} fluctuaciones.</div>
-               <div style="display:flex;gap:8px">
+               <div class="hactions">
                    <button class="byes" onclick="deleteAccount()">Sí, borrar todo</button>
                    <button class="bno"  onclick="profileState.confirmDelete = false; render()">Cancelar</button>
                </div>`
@@ -943,25 +945,25 @@ function renderProfileOverlay() {
                 <div style="font-size:14px">Perfil público</div>
                 <div style="font-size:12px;color:var(--text2)">Tu actividad es visible en Comunidad</div>
             </div>
-            <button class="toggle ${profileState.isPublic ? 'on' : 'off'}" onclick="profileState.isPublic = !profileState.isPublic; render()"></button>
+            <button class="toggle ${profileState.isPublic ? 'on' : 'off'}" role="switch" aria-checked="${profileState.isPublic}" aria-label="Perfil público" onclick="profileState.isPublic = !profileState.isPublic; render()"></button>
         </div>
         ${buildTelegramSection()}
-        ${profileState.telegramError ? `<div class="auth-err">${escapeHtml(profileState.telegramError)}</div>` : ''}
+        ${profileState.telegramError ? `<div class="auth-err" role="alert">${escapeHtml(profileState.telegramError)}</div>` : ''}
         <details style="margin-bottom:14px">
             <summary style="cursor:pointer;font-size:13px;color:var(--text2);padding:8px 0">Cambiar contraseña</summary>
             <div style="margin-top:10px">
                 <div class="field"><label>Contraseña actual</label>
-                    <input type="password" value="${escapeHtml(profileState.currentPassword)}" oninput="profileState.currentPassword = this.value">
+                    <input aria-label="Contraseña actual" type="password" value="${escapeHtml(profileState.currentPassword)}" oninput="profileState.currentPassword = this.value">
                 </div>
                 <div class="field"><label>Nueva contraseña</label>
-                    <input type="password" value="${escapeHtml(profileState.newPassword)}" oninput="profileState.newPassword = this.value">
+                    <input aria-label="Nueva contraseña" type="password" value="${escapeHtml(profileState.newPassword)}" oninput="profileState.newPassword = this.value">
                 </div>
                 ${passwordError}${passwordSuccess}
             </div>
         </details>
         ${savedMessage}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-            <button class="bsm" onclick="saveProfile()" ${profileState.isSaving ? 'disabled' : ''}>${profileState.isSaving ? 'Guardando...' : 'Guardar cambios'}</button>
+            <button class="bsm" onclick="saveProfile()" ${profileState.isSaving ? 'disabled' : ''}>${profileState.isSaving ? 'Guardando…' : 'Guardar cambios'}</button>
             <a class="bsm" href="/api/export" download>${ICONS.download}Exportar CSV</a>
             <button class="bsm" style="color:var(--red-t);border-color:var(--red-bd)" onclick="logout()">${ICONS.logout}Cerrar sesión</button>
             ${authState.currentUser?.username === 'brandon' ? `<a class="bsm" href="/api/admin" target="_blank" style="color:var(--amber);border-color:var(--amber)"><svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>Admin</a>` : ''}
@@ -975,10 +977,10 @@ function renderProfileOverlay() {
         content = `<p style="color:var(--text3);font-size:14px">Error al cargar perfil. Intenta de nuevo.</p>`;
     }
     return `<div class="overlay" onclick="if (event.target.classList.contains('overlay')) { profileState.isOpen = false; render(); }">
-        <div class="overlay-card">
+        <div class="overlay-card" role="dialog" aria-modal="true" aria-label="Perfil">
             <div class="overlay-header">
-                <div class="overlay-title">@${escapeHtml(authState.currentUser.username)}</div>
-                <button class="bicon" onclick="profileState.isOpen = false; render()">${ICONS.close}</button>
+                <h2 class="overlay-title">@${escapeHtml(authState.currentUser.username)}</h2>
+                <button class="bicon" aria-label="Cerrar" onclick="profileState.isOpen = false; render()">${ICONS.close}</button>
             </div>
             ${content}
         </div>
@@ -993,10 +995,10 @@ function showToast(msg, type = 'success') {
             position: { x: 'right', y: 'bottom' },
             dismissible: true,
             types: [
-                { type: 'success', backgroundColor: '#22c55e', icon: false },
-                { type: 'error', backgroundColor: '#ef4444', icon: false },
-                { type: 'warn', backgroundColor: '#f59e0b', icon: false },
-                { type: 'info', backgroundColor: '#3b82f6', icon: false },
+                { type: 'success', backgroundColor: '#15803d', icon: false },
+                { type: 'error', backgroundColor: '#b91c1c', icon: false },
+                { type: 'warn', backgroundColor: '#b45309', icon: false },
+                { type: 'info', backgroundColor: '#1d4ed8', icon: false },
             ]
         });
     }

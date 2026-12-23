@@ -24,12 +24,13 @@
         return Math.round(margin * 100);
     }
 
+    // Se usan como barra y como texto: contraste ≥ 4,5 sobre el fondo de las tarjetas (WCAG 1.4.3).
     function riskColor(probability) {
-        if (probability < 0.05) return '#475569';
-        if (probability < 0.2)  return '#639922';
-        if (probability < 0.4)  return '#d97706';
-        if (probability < 0.6)  return '#e24b4a';
-        return '#b91c1c';
+        if (probability < 0.05) return '#8c9bb2';
+        if (probability < 0.2)  return '#76b32b';
+        if (probability < 0.4)  return '#e08a1e';
+        if (probability < 0.6)  return '#f0705a';
+        return '#ff5c5c';
     }
 
     function riskLabel(probability, confidence) {

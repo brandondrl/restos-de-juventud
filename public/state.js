@@ -1,5 +1,6 @@
 var authState = {
     isLoading:       true,
+    isSubmitting:    false,
     currentUser:     null,
     sessionExpiry:   null,
     sessionExpiring: false,
@@ -23,8 +24,10 @@ var appState = {
     isLoading:     false,
     startDate:     getTodayDate(),
     startTime:     getCurrentTime(),
+    startIsNow:    true, // la hora sigue al reloj hasta que se escribe otra a mano
     endDate:       getTodayDate(),
     endTime:       getCurrentTime(),
+    endIsNow:      true,
     endNotes:         '',
     showManualForm:   false,
     manualDate:       getTodayDate(),
