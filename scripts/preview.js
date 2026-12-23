@@ -1,4 +1,5 @@
 // Vista previa local: `npm run preview` (solo este equipo) o `npm run preview -- --telefono` (también la red WiFi).
+// Por la WiFi no hay contraseña: ahí solo se muestran datos inventados, nunca tu historial.
 // Usa la web y las reglas reales de api/, sobre datos en memoria: no toca producción y se reinicia al cerrarla.
 const fs = require('fs');
 const http = require('http');
@@ -10,6 +11,10 @@ const { parseExportCsv } = require('./backtest');
 const PUBLIC = path.join(__dirname, '..', 'public');
 const HISTORY = path.join(__dirname, 'data', 'historial.csv');
 const PORT = Number(process.env.PORT) || 4173;
+const onWifi = process.argv.includes('--telefono');
+const wifiAddresses = onWifi ? Object.values(os.networkInterfaces()).flat().filter(n => n.family === 'IPv4' && !n.internal).map(n => n.address) : [];
+// Otra web abierta en el navegador no puede leer esta usando un dominio propio que apunte aquí.
+const allowedHosts = new Set(['localhost', '127.0.0.1', ...wifiAddresses].map(host => `${host}:${PORT}`));
 const HOUR = 3600000;
 const WEEK = 7 * 24 * HOUR;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -31,7 +36,7 @@ const { buildNeighborHistory, HISTORY_DAYS } = require('../api/_neighbors');
 
 // Tu historial (scripts/data, no se sube) movido semanas enteras para que llegue hasta hoy; si no está, uno inventado.
 function loadHistory() {
-  if (!fs.existsSync(HISTORY)) {
+  if (onWifi || !fs.existsSync(HISTORY)) {
     return Array.from({ length: 60 }, (_, i) => {
       const start = Math.floor(Date.now() / HOUR) * HOUR - (i * 24 + 20 + (i % 4)) * HOUR;
       return { id: `d${i}`, type: 'corte', mood: 1 + (i % 5), start, end: start + (5 + (i % 3) / 2) * HOUR };
@@ -104,6 +109,7 @@ function sendFile(pathname, res) {
 }
 
 const server = http.createServer((req, res) => {
+  if (!allowedHosts.has(req.headers.host)) { res.writeHead(403); return res.end(); }
   const url = new URL(req.url, 'http://local');
   if (!url.pathname.startsWith('/api/')) return sendFile(decodeURIComponent(url.pathname), res);
   let text = '';
@@ -116,10 +122,7 @@ const server = http.createServer((req, res) => {
   return undefined;
 });
 
-const onWifi = process.argv.includes('--telefono');
 server.listen(PORT, onWifi ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`Vista previa: http://localhost:${PORT}`);
-  if (!onWifi) return;
-  Object.values(os.networkInterfaces()).flat().filter(n => n.family === 'IPv4' && !n.internal)
-    .forEach(n => console.log(`En el teléfono, con el mismo WiFi: http://${n.address}:${PORT}`));
+  wifiAddresses.forEach(address => console.log(`En el teléfono, con el mismo WiFi: http://${address}:${PORT}`));
 });
