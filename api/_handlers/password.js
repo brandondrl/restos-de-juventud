@@ -19,7 +19,8 @@ async function saveResetCode(sql, userId) {
   return token;
 }
 
-// Solo el bot: entrega el enlace en el chat vinculado. Con una sesión web robada no basta para cambiar la clave.
+// Solo el bot: entrega el enlace en el chat vinculado. No frena del todo una sesión web robada:
+// aún puede vincular otro Telegram (telegram-token no pide la contraseña). Ver docs/phases/2.5.md.
 async function createResetCode(req, res, sql) {
   if (!isInternalRequest(req)) return forbidden(res);
   const user = requireAuth(req, res);
