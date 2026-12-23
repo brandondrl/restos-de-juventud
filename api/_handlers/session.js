@@ -102,8 +102,9 @@ async function refresh(req, res, sql) {
   const key = `refresh:${auth.id}`;
   if (isRateLimited(key, REFRESH_LIMIT)) return res.status(429).json({ error: 'Demasiadas solicitudes. Espera 15 minutos.' });
   recordAttempt(key);
-  const [user] = await sql`SELECT id, username, session_version FROM users WHERE id = ${auth.id}`;
-  if (!user) return unauthorized(res); // cuenta borrada: el token viejo no se renueva
+  // La versión se exige otra vez: si la contraseña cambió hace un instante, la sesión vieja no puede renovarse con la nueva.
+  const [user] = await sql`SELECT id, username, session_version FROM users WHERE id = ${auth.id} AND session_version = ${auth.v || 0}`;
+  if (!user) return unauthorized(res);
   return res.json({ ok: true, ...openSession(res, user) });
 }
 

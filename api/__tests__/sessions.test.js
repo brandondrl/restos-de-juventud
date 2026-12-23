@@ -64,6 +64,18 @@ it('una sesión cerrada tampoco se puede renovar, ni desde el bot', async () => 
   expect((await refresh({ cookie: `auth=${token}` })).statusCode).toBe(401);
 });
 
+it('una sesión que se renueva justo mientras cambia la contraseña no recibe la versión nueva', async () => {
+  const real = mockSql.getMockImplementation();
+  mockSql.mockImplementation(async (parts, ...values) => {
+    const text = parts.join('?');
+    if (!/SELECT id, username, session_version/.test(text)) return real(parts, ...values);
+    user.session_version += 1; // el cambio entra entre la comprobación y la renovación
+    return /AND session_version = \?/.test(text) && values[1] !== user.session_version ? [] : [{ ...user }];
+  });
+  const res = await call(auth, signToken({ id: 'u1', username: 'ana', v: 0 }), { method: 'POST', query: { action: 'refresh' } });
+  expect([res.statusCode, res.headers['Set-Cookie']]).toEqual([401, undefined]);
+});
+
 it('si la contraseña actual es incorrecta no se cierra nada', async () => {
   const token = signToken({ id: 'u1', username: 'ana', v: 0 });
   expect((await change(token, 'mala')).statusCode).toBe(400);
