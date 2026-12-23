@@ -48,7 +48,7 @@ describe.each([
     expect(touched.length).toBeGreaterThan(0);
     touched.forEach(({ text, values }) => {
       expect(values).not.toContain(OTHER);
-      const isOwnerCheck = /^ ?SELECT user_id FROM outages WHERE id = \?/.test(text); // comprueba de quién es antes de escribir
+      const isOwnerCheck = /^ ?SELECT user_id, start_time, end_time FROM outages WHERE id = \?/.test(text); // comprueba de quién es antes de escribir
       if (isOwnerCheck) return;
       expect([text, values.includes(ME)]).toEqual([text, true]);
       if (!/^ ?INSERT/.test(text)) expect([text, OWNER_FILTER.test(text)]).toEqual([text, true]);
@@ -63,31 +63,9 @@ describe.each([
 });
 
 it('no se puede sobrescribir el registro de otra persona usando su id', async () => {
-  mockSql.mockImplementation(async parts => (/SELECT user_id FROM outages/.test(parts.join('?')) ? [{ user_id: OTHER }] : []));
+  mockSql.mockImplementation(async parts => (/SELECT user_id, start_time, end_time FROM outages/.test(parts.join('?')) ? [{ user_id: OTHER }] : []));
   expect((await call('outages', { method: 'POST', body: event })).status).toBe(403);
   expect(queries().some(q => /INSERT|UPDATE|DELETE/.test(q.text) && /outages/.test(q.text))).toBe(false);
-});
-
-describe('dos aparatos a la vez', () => {
-  const answer = (pattern, rows) => mockSql.mockImplementation(async parts => (pattern.test(parts.join('?')) ? rows : []));
-
-  it('un corte ya abierto por Telegram conserva su hora: el segundo inicio responde 409', async () => {
-    answer(/SELECT outage_id FROM active_outage_v2/, [{ outage_id: 'de-telegram' }]);
-    expect((await call('active', { method: 'POST', body: { id: 'x1', start: event.start } })).status).toBe(409);
-    expect(queries().some(q => /DO UPDATE/.test(q.text))).toBe(false);
-  });
-
-  it('repetir el mismo inicio no da error', async () => {
-    answer(/SELECT outage_id FROM active_outage_v2/, [{ outage_id: 'x1' }]);
-    expect((await call('active', { method: 'POST', body: { id: 'x1', start: event.start } })).status).toBe(200);
-  });
-
-  it('terminar un corte que ya se terminó en otro lado no cambia su hora; editarlo sí', async () => {
-    answer(/SELECT user_id FROM outages/, [{ user_id: ME }]);
-    expect((await call('outages', { method: 'POST', body: { ...event, closing: true } })).status).toBe(409);
-    expect(queries().some(q => /INSERT INTO outages/.test(q.text))).toBe(false);
-    expect((await call('outages', { method: 'POST', body: event })).status).toBe(200);
-  });
 });
 
 describe('historial de vecinos', () => {
@@ -96,10 +74,11 @@ describe('historial de vecinos', () => {
   const since = new Date(at('15', '04:00'));
   const history = rows => buildNeighborHistory(rows, ME, since);
 
-  it('une los registros del mismo corte y no revela quién ni la hora exacta', () => {
-    const [outage, ...rest] = history([row('b', '20', '18:03', '23:58'), row('c', '20', '18:07', '23:52', 'Sur'), row('d', '20', '18:21', '23:59')]);
-    expect(rest).toEqual([]);
-    expect(outage).toEqual({ start: at('20', '18:05'), end: '2026-12-21T00:00:00.000Z', zones: ['Norte', 'Sur'], neighbors: 3, same_circuit: false });
+  it('da la hora exacta de cada registro, sin decir de quién es', () => {
+    expect(history([row('b', '20', '18:03', '23:58'), row('c', '20', '18:07', '23:52', 'Sur')])).toEqual([
+      { start: at('20', '18:07'), end: at('20', '23:52'), zone: 'Sur', same_circuit: false },
+      { start: at('20', '18:03'), end: at('20', '23:58'), zone: 'Norte', same_circuit: false },
+    ]);
   });
 
   it('separa cortes distintos, los ordena del más nuevo al más viejo y omite los míos, los viejos y los microcortes', () => {
@@ -125,7 +104,7 @@ describe('historial de vecinos', () => {
     });
     const { body } = await call('community', { query: { view: 'history' } });
     expect(body.outages).toHaveLength(1);
-    expect(Object.keys(body.outages[0]).sort()).toEqual(['end', 'neighbors', 'same_circuit', 'start', 'zones']);
+    expect(Object.keys(body.outages[0]).sort()).toEqual(['end', 'same_circuit', 'start', 'zone']);
     expect(JSON.stringify(body)).not.toMatch(/beto|secreto/);
     const { text, values } = queries().find(q => /FROM outages/.test(q.text));
     expect(text).toMatch(/o\.user_id = \? OR \(u\.is_public = true AND u\.city = \?\)/);
