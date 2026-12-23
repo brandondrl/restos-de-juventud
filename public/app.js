@@ -124,7 +124,9 @@ function login()    { return authenticate('/api/auth/login', authState.loginForm
 function register() { return authenticate('/api/auth/register', authState.registerForm); }
 
 async function logout() {
-    await http.post('/api/auth/logout', {});
+    const response = await http.post('/api/auth/logout', {});
+    // La cookie solo la borra el servidor: sin su confirmación, la sesión sigue abierta en este teléfono.
+    if (!response.ok) { showToast('No se pudo cerrar la sesión. Revisa tu conexión y reintenta.', 'error'); return; }
     authState.currentUser = null;
     appState.outages      = [];
     appState._cacheVersion++;

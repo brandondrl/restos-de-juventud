@@ -142,6 +142,15 @@ describe('la hora sigue al reloj', () => {
   });
 });
 
+it.each([['offline', true], ['fail', true], ['ok', false]])('cerrar sesión (%s): solo sale si el servidor lo confirma', async (outcome, staysIn) => {
+  const { app, requests, toasts } = loadApp();
+  const pending = app.logout();
+  requests[0][outcome]();
+  await pending;
+  expect(!!app.authState.currentUser).toBe(staysIn);
+  expect(toasts.length).toBe(staysIn ? 1 : 0);
+});
+
 it('Comunidad sin conexión avisa una vez y ofrece reintentar, sin quedarse cargando ni pedir en bucle', async () => {
   const { app, html, toasts } = loadApp();
   await settle();
