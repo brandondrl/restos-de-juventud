@@ -32,4 +32,12 @@ function getUserFromBearer(_req) {
   return mockUser ? { ...mockUser, exp: Math.floor(Date.now() / 1000) + 86400 * 90 } : null;
 }
 
-module.exports = { getUser, requireAuth, signToken, setCookie, clearCookie, getUserFromBearer, __setMockUser };
+function openSession(res, user) {
+  const token = signToken(user);
+  setCookie(res, token);
+  return { token, expiresAt: new Date(Date.now() + 90 * 86400000).toISOString() };
+}
+
+const telegramToken = signToken;
+
+module.exports = { getUser, requireAuth, signToken, setCookie, clearCookie, getUserFromBearer, openSession, telegramToken, __setMockUser };

@@ -16,4 +16,16 @@ async function checkCurrentPassword(sql, userId, password) {
   return null;
 }
 
-module.exports = { checkCurrentPassword };
+// Cierra todas las sesiones abiertas y anula los códigos pendientes de recuperar la cuenta o vincular Telegram.
+function setPassword(sql, userId, hash) {
+  return sql`
+    UPDATE users
+    SET password_hash = ${hash}, session_version = session_version + 1,
+        reset_token = NULL, reset_token_expires_at = NULL,
+        telegram_link_token = NULL, telegram_link_token_expires_at = NULL
+    WHERE id = ${userId}
+    RETURNING id, username, session_version, telegram_chat_id
+  `;
+}
+
+module.exports = { checkCurrentPassword, setPassword };

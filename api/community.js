@@ -21,7 +21,7 @@ async function neighborHistory(sql, userId) {
 
 module.exports = async (req, res) => {
   if (req.method !== 'GET') return res.status(405).end();
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return;
   const sql = getSql();
 

@@ -26,7 +26,7 @@ async function closeOutage(sql, res, userId, { id, start, end, mood, notes }, du
 module.exports = async (req, res) => {
   const sql = getSql();
   await initDb(sql);
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return;
 
   if (req.method === 'GET') {

@@ -975,7 +975,7 @@ function renderProfileOverlay() {
         '</div>';
     } else if (profileState.profileData) {
         const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">Cambios guardados</div>` : '';
-        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">Contraseña actualizada</div>` : '';
+        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">Contraseña actualizada. Se cerró la sesión en tus demás dispositivos${profileState.telegramClosed ? ' y en Telegram: vuelve a vincularlo para seguir recibiendo avisos' : ''}.</div>` : '';
         const passwordError   = profileState.passwordError   ? `<div class="auth-err" role="alert">${escapeHtml(profileState.passwordError)}</div>` : '';
         const deleteConfirm   = profileState.confirmDelete
             ? `<div style="font-size:13px;color:var(--red-t);margin-bottom:8px;font-weight:600">¿Seguro? Se borrarán ${stats.total_cortes} cortes y ${stats.total_flucs} fluctuaciones.</div>

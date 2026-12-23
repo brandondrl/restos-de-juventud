@@ -39,6 +39,7 @@ const STALE_MS = 30000;
 let localChanges = 0; // cambios hechos en este teléfono desde que se abrió
 let sessionId = 0;           // cambia al entrar y al salir: lo pedido en otra sesión se descarta
 let syncingSession = null;
+let passwordChanges = 0;
 
 // Trae lo del servidor sin interrumpir. Lo que llega solo se muestra si nadie registró nada mientras tanto;
 // si lo hizo, esa respuesta ya es vieja: se descarta y se pide otra vez cuando termina de guardarse.
@@ -46,6 +47,7 @@ async function syncFromServer() {
     const session = sessionId;
     if (syncingSession === session) return;
     syncingSession = session;
+    const passwordsBefore = passwordChanges;
     const slowNotice = setTimeout(() => { if (session === sessionId) setSyncStatus('syncing'); }, SLOW_SYNC_MS);
     let status = 'ok';
     try {
@@ -63,6 +65,13 @@ async function syncFromServer() {
         saveSnapshot();
     } catch (error) {
         if (session !== sessionId) { clearTimeout(slowNotice); return; }
+        if (error?.status === 401 && (profileState.isSaving || passwordsBefore !== passwordChanges)) {
+            // Se pidió con la sesión de antes de cambiar la contraseña: aquí sigue abierta con la nueva.
+            while (profileState.isSaving) await wait(100);
+            clearTimeout(slowNotice);
+            syncingSession = null;
+            return syncFromServer();
+        }
         if (error && (error.status === 401 || error.status === 404)) { // sesión cerrada o cuenta borrada
             clearSession();
         } else {
@@ -469,6 +478,10 @@ async function saveProfile() {
         profileState.newPassword     = '';
         profileState.passwordError   = '';
         profileState.passwordUpdated = !!payload.newPassword;
+        if (payload.newPassword) passwordChanges++;
+        profileState.telegramClosed  = !!body.telegramClosed;
+        if (body.expiresAt) authState.sessionExpiry = body.expiresAt;
+        if (body.telegramClosed) Object.assign(profileState.profileData || {}, { has_telegram: false, telegram_chat_id: null });
         profileState.changesSaved    = !payload.newPassword || profileState.editCity !== (authState.currentUser?.city || '') || profileState.editZone !== (authState.currentUser?.zone || '') || profileState.isPublic !== (authState.currentUser?.is_public ?? true);
         if (authState.currentUser) {
             authState.currentUser.city      = profileState.editCity;

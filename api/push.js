@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
   }
 
   if (req.method === 'POST') {
-    const user = requireAuth(req, res);
+    const user = await requireAuth(req, res);
     if (!user) return;
     const { subscription } = req.body || {};
     const error = validatePushSubscription(subscription);
@@ -45,7 +45,7 @@ module.exports = async (req, res) => {
   }
 
   if (req.method === 'DELETE') {
-    const user = requireAuth(req, res);
+    const user = await requireAuth(req, res);
     if (!user) return;
     await sql`UPDATE users SET push_subscription = NULL WHERE id = ${user.id}`;
     return res.json({ ok: true });

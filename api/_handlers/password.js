@@ -1,10 +1,11 @@
 // Cambio de contraseña con enlace de un solo uso.
 const bcrypt = require('bcryptjs');
-const { requireAuth, clearCookie } = require('../_auth');
+const { requireAuth, clearCookie, telegramToken } = require('../_auth');
 const { badRequest, notFound, forbidden, log } = require('../_http');
 const { randomCode, isAdmin, isInternalRequest } = require('../_security');
 const { getClientIp, isRateLimited, recordAttempt } = require('../_rate-limit');
 const { validatePassword } = require('../_validation');
+const { setPassword } = require('../_password-check');
 const { isBotConfigured, callBot } = require('../_bot');
 
 const RESET_CODE_LENGTH = 12;
@@ -22,7 +23,7 @@ async function saveResetCode(sql, userId) {
 // Solo el bot: entrega el enlace en el chat vinculado (vincular otro pide la contraseña).
 async function createResetCode(req, res, sql) {
   if (!isInternalRequest(req)) return forbidden(res);
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return undefined;
   return res.json({ token: await saveResetCode(sql, user.id) });
 }
@@ -47,10 +48,22 @@ async function resetPassword(req, res, sql) {
     return badRequest(res, 'Token inválido o expirado');
   }
   const hash = await bcrypt.hash(password, 10);
-  await sql`UPDATE users SET password_hash = ${hash}, reset_token = NULL, reset_token_expires_at = NULL WHERE id = ${user.id}`;
+  const [updated] = await setPassword(sql, user.id, hash);
+  await renewBotSession(updated);
   clearCookie(res);
   log('info', 'auth.reset_password.success', { userId: user.id });
   return res.json({ ok: true });
+}
+
+// El enlace llega por el Telegram vinculado: ese chat sigue conectado, o no habría cómo recuperar la cuenta otra vez.
+async function renewBotSession(user) {
+  if (!user?.telegram_chat_id || !isBotConfigured()) return;
+  try {
+    const r = await callBot('/session', { chat_id: user.telegram_chat_id, token: telegramToken(user) });
+    if (!r.ok) log('warn', 'auth.reset_bot_session_failed', { userId: user.id, status: r.status });
+  } catch (error) {
+    log('warn', 'auth.reset_bot_session_failed', { userId: user.id, error: error.message });
+  }
 }
 
 async function sendResetLink(target, resetUrl) {
@@ -64,7 +77,7 @@ async function sendResetLink(target, resetUrl) {
 }
 
 async function adminResetPassword(req, res, sql) {
-  const admin = requireAuth(req, res);
+  const admin = await requireAuth(req, res);
   if (!admin) return undefined;
   if (!isAdmin(admin)) return forbidden(res, 'Solo el administrador');
   const { userId } = req.body || {};

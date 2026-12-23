@@ -7,7 +7,7 @@ const { CONFLICTS, findOpenOutage, findOpeningConflict } = require('./_conflicts
 module.exports = async (req, res) => {
   const sql = getSql();
   await initDb(sql);
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return;
 
   if (req.method === 'GET') {

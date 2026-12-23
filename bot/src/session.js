@@ -52,6 +52,10 @@ async function linkAccount(env, userId, code) {
   return data.username;
 }
 
+async function replaceSession(env, userId, token) {
+  if (await env.KV.get(sessionKey(userId))) await saveSession(env, userId, token);
+}
+
 async function clearSession(env, userId) {
   await Promise.all([
     env.KV.delete(sessionKey(userId)),
@@ -60,4 +64,4 @@ async function clearSession(env, userId) {
   ]);
 }
 
-module.exports = { loadSession, refreshSession, linkAccount, clearSession };
+module.exports = { loadSession, refreshSession, linkAccount, replaceSession, clearSession };

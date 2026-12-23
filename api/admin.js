@@ -17,7 +17,7 @@ function fmtDuration(mins) {
 }
 
 module.exports = async (req, res) => {
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return;
   if (!isAdmin(user)) return res.status(403).end();
 
