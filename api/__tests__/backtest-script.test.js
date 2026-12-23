@@ -53,7 +53,7 @@ describe('parseExportCsv', () => {
 describe('parseArgs', () => {
   it('usa los parámetros actuales del motor por defecto', () => {
     expect(parseArgs(['--input', 'x.csv'])).toMatchObject({
-      input: 'x.csv', window: 84, threshold: 0.13, mode: 'fixed84', halfLife: null, json: false,
+      input: 'x.csv', window: null, threshold: 0.12, mode: 'decay', halfLife: null, json: false,
     });
   });
 
@@ -65,7 +65,6 @@ describe('parseArgs', () => {
 
   it.each([
     [[], /--input/],
-    [['--input', 'x', '--mode', 'decay'], /2\.5/],
     [['--input', 'x', '--mode', 'otro'], /--mode/],
     [['--input', 'x', '--threshold', '1.5'], /--threshold/],
     [['--input', 'x', '--window', '0'], /--window/],
@@ -85,7 +84,7 @@ describe('ejecución', () => {
   });
 
   it('runBacktest devuelve las 4 métricas y solo agregados (sin eventos crudos)', () => {
-    const report = runBacktest(parseArgs(['--input', FIXTURE_B, '--from', '2026-02-09', '--to', '2026-02-15']));
+    const report = runBacktest(parseArgs(['--input', FIXTURE_B, '--mode', 'fixed84', '--from', '2026-02-09', '--to', '2026-02-15']));
     expect(Object.keys(report.metrics)).toEqual(['hitRate', 'falseAlarmRate', 'brier', 'timingMarginMin']);
     expect(report.period).toEqual({ from: '2026-02-09', to: '2026-02-15', days: 7 });
     // Lunes 9 y jueves 12 tuvieron corte en su ventana; el resto sin ventanas ni cortes.

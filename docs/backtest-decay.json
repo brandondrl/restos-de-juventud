@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-12-23T04:36:39.639Z",
+  "period": {
+    "from": "2026-06-01",
+    "to": "2026-12-21",
+    "days": 204
+  },
+  "input": {
+    "cortes": 191,
+    "fluctuaciones": 405,
+    "skippedRows": 0
+  },
+  "baseline": {
+    "hitRate": 0.9932,
+    "falseAlarmRate": 0.681,
+    "brier": 0.14446,
+    "timingMarginMin": 0
+  },
+  "active": {
+    "halfLife": 14,
+    "threshold": 0.12,
+    "hitRate": 1,
+    "falseAlarmRate": 0.6816,
+    "brier": 0.13637,
+    "timingMarginMin": 0
+  },
+  "criteria": {
+    "brierGain": 0.056,
+    "hitRateChange": 0.0068,
+    "falseAlarmChange": 0.0006,
+    "passes": true
+  },
+  "grid": [
+    {
+      "halfLife": 14,
+      "threshold": 0.1,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6926,
+      "brier": 0.13637,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 14,
+      "threshold": 0.12,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6816,
+      "brier": 0.13637,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 14,
+      "threshold": 0.13,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6773,
+      "brier": 0.13637,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 14,
+      "threshold": 0.16,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6626,
+      "brier": 0.13637,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 14,
+      "threshold": 0.2,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6413,
+      "brier": 0.13637,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 21,
+      "threshold": 0.1,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6909,
+      "brier": 0.13658,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 21,
+      "threshold": 0.12,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6814,
+      "brier": 0.13658,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 21,
+      "threshold": 0.13,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6773,
+      "brier": 0.13658,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 21,
+      "threshold": 0.16,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6648,
+      "brier": 0.13658,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 21,
+      "threshold": 0.2,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6467,
+      "brier": 0.13658,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 30,
+      "threshold": 0.1,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6892,
+      "brier": 0.13693,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 30,
+      "threshold": 0.12,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6804,
+      "brier": 0.13693,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 30,
+      "threshold": 0.13,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6774,
+      "brier": 0.13693,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 30,
+      "threshold": 0.16,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6655,
+      "brier": 0.13693,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 30,
+      "threshold": 0.2,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6494,
+      "brier": 0.13693,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 45,
+      "threshold": 0.1,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6892,
+      "brier": 0.13738,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 45,
+      "threshold": 0.12,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6798,
+      "brier": 0.13738,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 45,
+      "threshold": 0.13,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6767,
+      "brier": 0.13738,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 45,
+      "threshold": 0.16,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6659,
+      "brier": 0.13738,
+      "timingMarginMin": 0
+    },
+    {
+      "halfLife": 45,
+      "threshold": 0.2,
+      "hitRate": 1,
+      "falseAlarmRate": 0.6504,
+      "brier": 0.13738,
+      "timingMarginMin": 0
+    }
+  ]
+}

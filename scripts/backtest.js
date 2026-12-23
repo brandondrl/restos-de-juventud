@@ -7,9 +7,9 @@
 //
 // Opciones:
 //   --input <ruta>      CSV exportado desde la app (api/export.js) o fixture JSON (obligatorio)
-//   --window <días>     ventana del heatmap (por defecto 84)
-//   --threshold <p>     umbral de riesgo (por defecto RISK_THRESHOLD = 0.13)
-//   --mode <modo>       fixed84 (por defecto). 'decay' llega en la fase 2.5
+//   --window <días>     ventana del heatmap (por defecto la del modo)
+//   --threshold <p>     umbral de riesgo (por defecto, el del modo: ver RISK_THRESHOLDS)
+//   --mode <modo>       decay (por defecto, el de producción) | fixed84 (modelo anterior)
 //   --half-life <días>  vida media del modo decay (solo con --mode decay)
 //   --from / --to       rango de días a evaluar (YYYY-MM-DD, VET)
 //   --output <ruta>     guarda las métricas en JSON (sin datos crudos)
@@ -29,8 +29,8 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function parseArgs(argv) {
     const args = {
-        input: null, window: engine.HEATMAP_WINDOW_DAYS, threshold: engine.RISK_THRESHOLD,
-        mode: 'fixed84', halfLife: null, from: null, to: null, output: null, json: false,
+        input: null, window: null, threshold: null,
+        mode: engine.ENGINE_MODE, halfLife: null, from: null, to: null, output: null, json: false,
     };
     const takeValue = (flag, index) => {
         const value = argv[index + 1];
@@ -54,10 +54,10 @@ function parseArgs(argv) {
     }
 
     if (!args.input) throw new Error('Falta --input <csv|json>');
-    if (!Number.isInteger(args.window) || args.window < 1) throw new Error('--window debe ser un entero positivo de días');
-    if (!(args.threshold > 0 && args.threshold < 1)) throw new Error('--threshold debe estar entre 0 y 1');
+    if (args.window !== null && (!Number.isInteger(args.window) || args.window < 1)) throw new Error('--window debe ser un entero positivo de días');
     if (!MODES.includes(args.mode)) throw new Error(`--mode debe ser uno de: ${MODES.join(', ')}`);
-    if (args.mode === 'decay') throw new Error("--mode decay aún no existe en el motor (se implementa en la fase 2.5)");
+    if (args.threshold === null) args.threshold = engine.RISK_THRESHOLDS[args.mode];
+    if (!(args.threshold > 0 && args.threshold < 1)) throw new Error('--threshold debe estar entre 0 y 1');
     if (args.halfLife !== null && !(args.halfLife > 0)) throw new Error('--half-life debe ser un número positivo de días');
     if (args.from && !DATE_PATTERN.test(args.from)) throw new Error('--from debe tener formato YYYY-MM-DD');
     if (args.to && !DATE_PATTERN.test(args.to)) throw new Error('--to debe tener formato YYYY-MM-DD');
@@ -126,7 +126,8 @@ function runBacktest(args) {
     const { outages, skipped, now } = loadInput(args.input);
     const result = walkForward(outages, {
         from: args.from, to: args.to, now,
-        threshold: args.threshold, windowDays: args.window,
+        threshold: args.threshold, mode: args.mode,
+        windowDays: args.window || undefined, halfLifeDays: args.halfLife || undefined,
     });
     const { summary } = result;
     return {
@@ -163,7 +164,7 @@ function formatPercent(value) {
 function formatReport(report) {
     const { params, period, input, metrics, extra } = report;
     return [
-        `Backtest walk-forward — modo ${params.mode}, ventana ${params.window} d, umbral ${params.threshold}`,
+        `Backtest walk-forward — modo ${params.mode}, ventana ${params.window ? `${params.window} d` : 'del modo'}, umbral ${params.threshold}`,
         `Periodo: ${period.from} → ${period.to} (${period.days} días: ${extra.evaluatedDays} evaluados, ${extra.noDataDays} sin datos)`,
         `Entrada: ${input.cortes} cortes, ${input.fluctuaciones} fluctuaciones${input.skippedRows ? `, ${input.skippedRows} filas ignoradas` : ''}`,
         `Veredictos: ${extra.verdicts.hit} aciertos · ${extra.verdicts.false_alarm} falsas alarmas · ${extra.verdicts.missed} sin aviso · ${extra.verdicts.quiet} tranquilos`,
