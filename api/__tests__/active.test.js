@@ -75,6 +75,7 @@ describe('POST', () => {
   });
 
   it('returns ok on valid POST', async () => {
+    mockSql.mockResolvedValueOnce([]).mockResolvedValueOnce([{ outage_id: 'abc' }]);
     const req = { method: 'POST', query: {}, body: { id: 'abc', start: '2024-01-01' } };
     const res = mockRes();
     await handler(req, res);

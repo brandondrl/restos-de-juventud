@@ -1,6 +1,6 @@
 const { getSql, initDb } = require('./_db');
 const { requireAuth } = require('./_auth');
-const { badRequest, methodNotAllowed, forbidden } = require('./_http');
+const { badRequest, conflict, methodNotAllowed, forbidden } = require('./_http');
 const { validateOutage } = require('./_validation');
 
 module.exports = async (req, res) => {
@@ -31,6 +31,8 @@ module.exports = async (req, res) => {
     const duration = end != null ? (Date.parse(end) - Date.parse(start)) / 60000 : null;
     const [existing] = await sql`SELECT user_id FROM outages WHERE id = ${id}`;
     if (existing && existing.user_id !== user.id) return forbidden(res, 'Este outage no te pertenece');
+    // `closing`: terminar un corte que ya se terminó en otro lado no cambia su hora de regreso.
+    if (existing && outage.closing === true) return conflict(res, 'Ese corte ya estaba cerrado');
     await sql`
       INSERT INTO outages (id, user_id, start_time, end_time, duration_minutes, type, mood, notes)
       VALUES (${id}, ${user.id}, ${start}, ${end ?? null}, ${duration}, ${type ?? 'corte'}, ${mood ?? null}, ${notes ?? null})
