@@ -58,10 +58,8 @@ function buildConsecutiveLine(outages, now = new Date()) {
 }
 
 function buildReturnLine(outages, elapsedMinutes, now = new Date()) {
-  const estimate = engine.getReturnEstimate(outages, elapsedMinutes, now);
-  if (estimate) return `\n⏳ Suele volver en unas *${formatDuration(estimate.remainingMinutes)}*`;
-  const typical = engine.getTypicalDuration(outages, now);
-  return typical ? `\n⚠️ Ya duró más que casi todos tus cortes recientes (típico: *${formatDuration(typical.minutes)}*)` : '';
+  const text = engine.returnText(engine.getReturnEstimate(outages, elapsedMinutes, now), engine.getTypicalDuration(outages, now), elapsedMinutes, now);
+  return text ? `\n⏳ *${text.title}*${text.detail ? `\n${text.detail}` : ''}` : '';
 }
 
 function buildDaySummary(outages, now = new Date()) {

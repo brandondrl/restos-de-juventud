@@ -10,6 +10,9 @@
     const FULL_OUTAGE_MINUTES = 60;  // por debajo es una interrupción breve, no un racionamiento
     const RETURN_WINDOW_DAYS = 60;
     const RETURN_MIN_SAMPLES = 3;
+    // Medido con cortes reales: este rango acierta 2 de cada 3 veces (no 8 de 10); con menos de 5 cortes, solo 4 de 10.
+    const RETURN_RANGE = [0.1, 0.9];
+    const RETURN_RANGE_MIN_SAMPLES = 5;
     const RETURN_HORIZONS_MINUTES = [30, 60, 120, 180, 240, 300];
 
     function completedByRecency(outages, now) {
@@ -50,6 +53,8 @@
         if (longer.length < RETURN_MIN_SAMPLES) return null;
         return {
             remainingMinutes: Math.round(quantile(longer, 0.5) - elapsedMinutes),
+            remainingRange: longer.length < RETURN_RANGE_MIN_SAMPLES ? null
+                : RETURN_RANGE.map(q => Math.round(quantile(longer, q) - elapsedMinutes)),
             sampleSize: longer.length,
             horizons: RETURN_HORIZONS_MINUTES.map(minutes => {
                 const back = longer.filter(d => d <= elapsedMinutes + minutes).length;
