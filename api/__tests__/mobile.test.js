@@ -199,7 +199,7 @@ describe('estándares móviles', () => {
       Object.assign(app.profileState, { isOpen: true, isLoading: false, profileData: { has_telegram: false, stats: { total_cortes: 1, total_mins: 300, total_flucs: 0 } } });
       app.render();
     });
-    screens.push(() => { Object.assign(app.profileState, { isOpen: false }); state.confirmCancelOutage = true; app.render(); });
+    screens.push(() => { Object.assign(app.profileState, { isOpen: false }); state.confirmCancelOutage = true; state.openedHere = { id: 'b', at: Date.now() }; app.render(); });
     screens.push(() => { state.activeOutage = null; state.showStartTime = true; app.setCurrentTab('log'); });
     screens.push(() => {
       app.communityState.neighbors = { city: 'Cabudare', days: 7, outages: [{ start: '2026-06-15T14:00:00.000Z', end: '2026-06-15T19:00:00.000Z', zone: 'Norte', same_circuit: true }] };

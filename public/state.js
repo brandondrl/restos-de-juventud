@@ -30,6 +30,7 @@ var appState = {
     endIsNow:      true,
     endNotes:         '',
     confirmCancelOutage: false,
+    openedHere:       null, // { id, at }: corte abierto en este teléfono y cuándo se tocó el botón
     showStartTime:    false, // los campos de fecha y hora se abren solo si fue a otra hora
     moodMissing:      false,
     historyView:      'mine', // 'mine' | 'neighbors'
@@ -37,12 +38,14 @@ var appState = {
     showManualForm:   false,
     manualDate:       getTodayDate(),
     manualStartTime:  '00:00',
+    manualEndDate:    getTodayDate(),
     manualEndTime:    '00:00',
     manualNotes:      '',
     confirmDeleteId:  null,
     editOutageId:     null,
     editDate:         '',
     editStartTime:    '00:00',
+    editEndDate:      '',
     editEndTime:      '00:00',
     editMood:         null,
     editNotes:        '',

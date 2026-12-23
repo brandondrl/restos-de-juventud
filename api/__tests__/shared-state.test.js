@@ -49,6 +49,8 @@ function openWeb(options) {
 const refresh = page => page.app.syncFromServer();
 const closeFromWeb = (page, mood = 3) => { page.state.selectedMood = mood; return page.app.endOutage(); };
 
+const discard = page => { page.state.openedHere = { id: page.state.activeOutage.id, at: Date.now() }; return page.app.cancelOutage(); };
+
 const bot = text => handleUpdate(env, { message: { from: { id: 7 }, chat: { id: 7, type: 'private' }, text } });
 const lastText = () => sent[sent.length - 1];
 const saved = () => [...db.outages.values()];
@@ -186,7 +188,7 @@ describe('cerrar: gana el primero', () => {
     openedHoursAgo(1);
     const web = await openWeb();
     await bot('/volvio');
-    await web.app.cancelOutage();
+    await discard(web);
     await bot('3');
     expect(lastText()).toBe(STRINGS.moodStale);
     expect(saved()).toEqual([]);
@@ -196,7 +198,7 @@ describe('cerrar: gana el primero', () => {
   it('un corte descartado en un teléfono no se guarda al cerrarlo desde otro con la pantalla vieja', async () => {
     openedHoursAgo(1);
     const [phone, tablet] = [await openWeb(), await openWeb()];
-    await phone.app.cancelOutage();
+    await discard(phone);
     await closeFromWeb(tablet);
     await wait(20);
     expect(saved()).toEqual([]);
@@ -210,7 +212,7 @@ describe('cerrar: gana el primero', () => {
     await bot('3');
     await bot('/corte');
     const second = opened();
-    await web.app.cancelOutage();
+    await discard(web);
     expect(opened()).toEqual(second);
     await wait(20);
     expect(web.state.activeOutage.id).toBe(second.outage_id);
@@ -240,7 +242,7 @@ describe('fluctuaciones y cortes pasados', () => {
     const start = new Date(Date.now() - hoursAgo * HOUR);
     Object.assign(web.state, {
       manualDate: web.app.caracasDateStr(start), manualStartTime: web.app.caracasTimeStr(start),
-      manualEndTime: web.app.caracasTimeStr(new Date(+start + hours * HOUR)), selectedMood: 3,
+      manualEndDate: web.app.caracasDateStr(new Date(+start + hours * HOUR)), manualEndTime: web.app.caracasTimeStr(new Date(+start + hours * HOUR)), selectedMood: 3,
     });
     await web.app.saveManualOutage();
     await wait(20);

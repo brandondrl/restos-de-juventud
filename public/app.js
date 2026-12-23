@@ -87,7 +87,7 @@ function clearSession() {
     clearPasswords();
     Object.assign(authState, { currentUser: null, sessionExpiry: null, sessionExpiring: false, sessionExpired: false });
     Object.assign(appState, {
-        outages: [], activeOutage: null, currentTab: 'dashboard', syncStatus: 'ok', syncedAt: null, _saving: false,
+        outages: [], activeOutage: null, openedHere: null, currentTab: 'dashboard', syncStatus: 'ok', syncedAt: null, _saving: false,
         selectedMood: null, endNotes: '', manualNotes: '', showManualForm: false, editOutageId: null, editNotes: '', confirmDeleteId: null,
     });
     appState._cacheVersion++;
@@ -107,7 +107,13 @@ async function keepAppUpdated() {
     if (!('serviceWorker' in navigator)) return;
     try {
         const registration = await navigator.serviceWorker.register('/sw.js');
-        const activate = worker => worker && worker.postMessage('activate');
+        const activate = worker => {
+            if (!worker) return;
+            worker.postMessage('activate');
+            // Si se vuelve a una versión de antes de este sistema, su sw.js no entiende el aviso y se quedaría esperando:
+            // se quita lo guardado para que la siguiente apertura venga de la red.
+            setTimeout(() => { if (worker.state === 'installed') registration.unregister(); }, 10000);
+        };
         const activateWhenReady = worker => worker && worker.addEventListener('statechange', () => {
             if (worker.state === 'installed') activate(worker);
         });
@@ -284,8 +290,9 @@ async function startOutage() {
     if (isNaN(start)) { showToast('Fecha u hora inválida', 'warn'); return; }
     if (isFuture(start)) { showToast('Esa hora todavía no ha llegado. Revisa la fecha y la hora.', 'warn'); return; }
     const outage = { id: generateId(), start: start.toISOString() };
+    setTimeout(render, DISCARD_MS); // quita a tiempo la opción de descartar
     await saveChange({
-        apply: () => { appState.activeOutage = outage; appState.endIsNow = true; useCurrentStartTime(); },
+        apply: () => { appState.activeOutage = outage; appState.openedHere = { id: outage.id, at: Date.now() }; appState.endIsNow = true; useCurrentStartTime(); },
         send: () => http.post('/api/active', outage),
         success: 'Corte registrado',
         failure: 'No se pudo registrar el corte. Reintenta.',
@@ -330,10 +337,20 @@ async function endOutage() {
     });
 }
 
-// "Se fue la luz" tocado por error: se descarta el corte abierto, sin guardar nada en el historial.
+// "Se fue la luz" tocado por error: se puede descartar solo durante los primeros 30 segundos. Horas después sería
+// perder un corte real por un toque; entonces se cierra con "Volvió la luz" y, si sobra, se borra en Historial.
+const DISCARD_MS = 30000;
+
+function canDiscardOutage(now = Date.now()) {
+    const { activeOutage, openedHere } = appState;
+    if (!activeOutage) return false;
+    const openedAt = openedHere?.id === activeOutage.id ? openedHere.at : +new Date(activeOutage.start);
+    return now - openedAt < DISCARD_MS;
+}
+
 async function cancelOutage() {
     const { activeOutage } = appState;
-    if (!activeOutage) return;
+    if (!canDiscardOutage()) { appState.confirmCancelOutage = false; render(); return; }
     await saveChange({
         apply: () => { appState.activeOutage = null; appState.confirmCancelOutage = false; appState.startIsNow = true; syncClockFields(); },
         send: () => http.delete(`/api/active?id=${encodeURIComponent(activeOutage.id)}`),
@@ -357,19 +374,19 @@ async function recordFluctuation() {
     });
 }
 
-// Horas de un corte terminado, o null tras decir qué está mal. Dos horas iguales contarían como 24 h.
-function parsePastOutage(date, startTime, endTime) {
-    const parsed = startTime === endTime ? null : parseOutageDateTime(date, startTime, endTime);
-    if (!parsed) { showToast('Pon la hora en que se fue y la hora en que volvió.', 'warn'); return null; }
+// Horas de un corte terminado, o null tras decir qué está mal.
+function parsePastOutage(startDate, startTime, endTime, endDate) {
+    const parsed = parseOutageDateTime(startDate, startTime, endTime, endDate);
+    if (!parsed) { showToast('Revisa cuándo se fue y cuándo volvió: el regreso debe ser después.', 'warn'); return null; }
     if (isFuture(parsed.end)) { showToast('Ese corte terminaría en el futuro. Revisa la fecha y las horas.', 'warn'); return null; }
     return parsed;
 }
 
 async function saveManualOutage() {
-    const { manualDate, manualStartTime, manualEndTime, manualNotes, selectedMood } = appState;
+    const { manualDate, manualStartTime, manualEndDate, manualEndTime, manualNotes, selectedMood } = appState;
     if (!manualDate) { showToast('Completa todos los campos', 'warn'); return; }
     if (!selectedMood) { askForMood(); return; }
-    const parsed = parsePastOutage(manualDate, manualStartTime, manualEndTime);
+    const parsed = parsePastOutage(manualDate, manualStartTime, manualEndTime, manualEndDate);
     if (!parsed) return;
     const outage = {
         id:               generateId(),
@@ -385,6 +402,7 @@ async function saveManualOutage() {
             appState.outages         = withOutage(outage);
             appState.manualStartTime = '00:00';
             appState.manualEndTime   = '00:00';
+            appState.manualDate      = appState.manualEndDate = getTodayDate();
             appState.showManualForm  = false;
             appState.selectedMood    = null;
             appState.manualNotes     = '';
@@ -572,7 +590,8 @@ function showNeighborHistory() { appState.historyView = 'neighbors'; setCurrentT
 function copyNeighborOutage(startIso, endIso) {
     const start = new Date(startIso);
     Object.assign(appState, {
-        manualDate: caracasDateStr(start), manualStartTime: caracasTimeStr(start), manualEndTime: caracasTimeStr(new Date(endIso)),
+        manualDate: caracasDateStr(start), manualStartTime: caracasTimeStr(start),
+        manualEndDate: caracasDateStr(new Date(endIso)), manualEndTime: caracasTimeStr(new Date(endIso)),
         manualNotes: '', selectedMood: null, showManualForm: true,
     });
     setCurrentTab('log');
@@ -603,7 +622,16 @@ function stopFollowingClock(key) {
     if (/^end(Date|Time)$/.test(key))   appState.endIsNow = false;
 }
 
-function updateAppState(key, value) { appState[key] = value; stopFollowingClock(key); render(); }
+// La fecha de regreso acompaña a la de salida, salvo que se haya puesto otra posterior.
+const RETURN_DATE_OF = { manualDate: 'manualEndDate', editDate: 'editEndDate' };
+
+function updateAppState(key, value) {
+    const returnDate = RETURN_DATE_OF[key];
+    if (returnDate && (appState[returnDate] === appState[key] || appState[returnDate] < value)) appState[returnDate] = value;
+    appState[key] = value;
+    stopFollowingClock(key);
+    render();
+}
 function updateAuthState(key, value) { authState[key] = value; authState.errorMessage = ''; render(); }
 
 function setTimeHour(stateKey, hour) {
@@ -630,6 +658,7 @@ function startEditOutage(outage) {
     appState.editOutageId  = outage.id;
     appState.editDate      = caracasDateStr(s);
     appState.editStartTime = caracasTimeStr(s);
+    appState.editEndDate   = caracasDateStr(e || s);
     appState.editEndTime   = e ? caracasTimeStr(e) : '00:00';
     appState.editMood      = outage.mood || null;
     appState.editNotes     = outage.notes || '';
@@ -640,8 +669,8 @@ function startEditOutage(outage) {
 function cancelEdit() { appState.editOutageId = null; render(); }
 
 async function saveEditOutage() {
-    const { editOutageId, editDate, editStartTime, editEndTime, editMood, editNotes } = appState;
-    const parsed = parsePastOutage(editDate, editStartTime, editEndTime);
+    const { editOutageId, editDate, editStartTime, editEndDate, editEndTime, editMood, editNotes } = appState;
+    const parsed = parsePastOutage(editDate, editStartTime, editEndTime, editEndDate);
     if (!parsed) return;
     const updated = {
         id: editOutageId,

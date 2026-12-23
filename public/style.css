@@ -149,8 +149,6 @@ svg{overflow:hidden;flex-shrink:0;}
 input[type=date]{color-scheme:dark;min-width:0;}
 .trow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
 .trow-now{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;margin-bottom:12px;}
-.trow3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;}
-@media(max-width:480px){.trow3{grid-template-columns:1fr 1fr;}.trow3 .field:last-child{grid-column:1/-1;}}
 .ff label{font-size:12px;color:var(--text2);display:block;margin-bottom:4px;}
 .ff input,.ff select{width:100%;padding:9px 10px;min-height:46px;border:1px solid var(--field-bd);border-radius:var(--rs);font-size:16px;background:var(--bg);color:var(--text);}
 .ff select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px;cursor:pointer;}
@@ -313,5 +311,3 @@ details[open] summary::before{transform:rotate(90deg);}
 .city-option:last-child{border-bottom:none;}
 .city-option:hover,.city-option:active{background:var(--bg3);color:var(--amber);}
 .city-no-results{padding:10px 12px;font-size:13px;color:var(--text3);}
- 
-.hitem:has(.trow3){align-items:flex-start;}

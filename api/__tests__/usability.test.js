@@ -52,11 +52,16 @@ describe('registrar', () => {
     expect(lastToast(toasts)).toMatch(/todavía no ha llegado/);
   });
 
-  it('un corte iniciado por error se descarta, tras confirmar, y solo ese', async () => {
-    const { app, state, html, requests } = loadApp();
-    state.activeOutage = { id: 'a', start: new Date(Date.now() - HOUR).toISOString() };
-    app.setCurrentTab('log');
-    expect(html()).toMatch(/Fue un error: descartar este corte/);
+  const openedMinutesAgo = (page, minutes) => {
+    page.state.activeOutage = { id: 'a', start: new Date(Date.now() - minutes * 60000).toISOString() };
+    page.app.setCurrentTab('log');
+  };
+
+  it('un corte recién abierto por error se descarta, tras confirmar, y solo ese', async () => {
+    const page = loadApp();
+    const { app, state, html, requests } = page;
+    openedMinutesAgo(page, 0.2);
+    expect(html()).toMatch(/¿Lo tocaste por error\?/);
     state.confirmCancelOutage = true;
     app.render();
     expect(html()).toMatch(/No quedará en tu historial/);
@@ -66,6 +71,43 @@ describe('registrar', () => {
     await pending;
     expect(state.activeOutage).toBeNull();
     expect(state.outages).toHaveLength(0);
+  });
+
+  it('la opción desaparece sola a los 30 segundos, sin tocar nada', () => {
+    const { app, state, html } = loadApp();
+    const timers = [];
+    app.setTimeout = (run, ms) => timers.push({ run, ms });
+    app.startOutage();
+    expect(html()).toMatch(/por error/);
+    const { run } = timers.find(t => t.ms === 30000);
+    state.openedHere.at -= 30000;
+    state.activeOutage.start = new Date(Date.now() - 60000).toISOString();
+    run();
+    expect(html()).toMatch(/Corte activo/);
+    expect(html()).not.toMatch(/por error/);
+  });
+
+  it('pasados 30 segundos no se puede descartar: ni se ve ni funciona con la confirmación ya abierta', async () => {
+    const page = loadApp();
+    openedMinutesAgo(page, 0.6);
+    page.state.confirmCancelOutage = true;
+    ['log', 'dashboard'].forEach(tab => {
+      page.app.setCurrentTab(tab);
+      page.state.confirmCancelOutage = true;
+      page.app.render();
+      expect(page.html()).not.toMatch(/por error|descartar/i);
+    });
+    await page.app.cancelOutage();
+    expect(page.requests).toHaveLength(0);
+    expect(page.state.activeOutage).not.toBeNull();
+  });
+
+  it('si se abrió ahora con una hora anterior, los 30 segundos cuentan desde el toque', () => {
+    const page = loadApp();
+    openedMinutesAgo(page, 3 * 60);
+    page.state.openedHere = { id: 'a', at: Date.now() - 20000 };
+    page.app.render();
+    expect(page.html()).toMatch(/por error/);
   });
 
   it('si falta el ánimo lo dice junto a las caras, y se quita al elegir una', () => {
@@ -83,8 +125,8 @@ describe('registrar', () => {
     const { app, state, requests, toasts } = loadApp();
     state.selectedMood = 3;
     app.saveManualOutage();
-    expect(lastToast(toasts)).toMatch(/Pon la hora en que se fue/);
-    Object.assign(state, { manualDate: '2099-01-01', manualStartTime: '10:00', manualEndTime: '12:00' });
+    expect(lastToast(toasts)).toMatch(/el regreso debe ser después/);
+    Object.assign(state, { manualDate: '2099-01-01', manualEndDate: '2099-01-01', manualStartTime: '10:00', manualEndTime: '12:00' });
     app.saveManualOutage();
     expect(lastToast(toasts)).toMatch(/futuro/);
     expect(requests).toHaveLength(0);
@@ -92,9 +134,61 @@ describe('registrar', () => {
 
   it('avisa cuando el corte pasado termina al día siguiente', () => {
     const { app, state, html } = loadApp();
-    Object.assign(state, { showManualForm: true, manualDate: '2026-06-15', manualStartTime: '22:00', manualEndTime: '03:30' });
+    Object.assign(state, { showManualForm: true, manualDate: '2026-06-15', manualEndDate: '2026-06-15', manualStartTime: '22:00', manualEndTime: '03:30' });
     app.render();
-    expect(html()).toMatch(/Duró 5h 30m y terminó al día siguiente/);
+    expect(html()).toMatch(/Duró 5h 30m y volvió al día siguiente/);
+  });
+});
+
+describe('apagones de varios días', () => {
+  const blackout = { id: 'ap', type: 'corte', start: '2026-03-07T20:50:00.000Z', end: '2026-03-12T14:30:00.000Z', duration_minutes: 6820, mood: 1, notes: null };
+
+  it('se puede anotar uno que ya pasó, con su fecha de regreso', () => {
+    const { app, state, html, requests } = loadApp();
+    state.showManualForm = true;
+    app.updateAppState('manualDate', '2026-03-07');
+    app.updateAppState('manualEndDate', '2026-03-12');
+    Object.assign(state, { manualStartTime: '16:50', manualEndTime: '10:30', selectedMood: 1 });
+    app.render();
+    expect(html()).toMatch(/Duró 113h 40m \(más de 4 días\)/);
+    app.saveManualOutage();
+    expect(requests[0].body).toMatchObject({ start: blackout.start, end: blackout.end, duration_minutes: 6820 });
+  });
+
+  it('editar solo el ánimo no lo recorta', () => {
+    const { app, state, requests } = loadApp();
+    state.outages = [blackout];
+    app.startEditOutage(blackout);
+    app.selectEditMood(4);
+    app.saveEditOutage();
+    expect(requests[0].body).toMatchObject({ start: blackout.start, end: blackout.end, mood: 4 });
+  });
+
+  it('se cierra con "Volvió la luz" aunque lleve días abierto', () => {
+    const { app, state, html, requests } = loadApp();
+    state.activeOutage = { id: 'ap', start: new Date(Date.now() - 100 * HOUR).toISOString() };
+    app.setCurrentTab('log');
+    expect(html()).toMatch(/Corte activo desde el \d+\/\d+ a las/);
+    app.selectMood(1);
+    app.endOutage();
+    expect(requests[0].body.duration_minutes).toBeCloseTo(6000, 0);
+  });
+
+  it('el historial muestra la fecha en que volvió', () => {
+    const { app, state, html } = loadApp();
+    state.outages = [blackout];
+    app.setCurrentTab('history');
+    expect(html()).toContain('16:50 – 12/3, 10:30');
+  });
+
+  it('la fecha de regreso acompaña a la de salida, sin pisar una posterior', () => {
+    const { app, state } = loadApp();
+    Object.assign(state, { manualDate: '2026-03-01', manualEndDate: '2026-03-01' });
+    app.updateAppState('manualDate', '2026-03-05');
+    expect(state.manualEndDate).toBe('2026-03-05');
+    app.updateAppState('manualEndDate', '2026-03-09');
+    app.updateAppState('manualDate', '2026-03-06');
+    expect(state.manualEndDate).toBe('2026-03-09');
   });
 });
 

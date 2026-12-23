@@ -396,9 +396,10 @@ function buildQuickActions(minutesWithoutPower) {
     const { activeOutage, _saving } = appState;
     if (activeOutage) {
         return `<div class="card card-red">
-            <div class="al">Sin luz desde las ${formatTime(activeOutage.start)}</div>
+            <div class="al">Sin luz desde ${formatSince(activeOutage.start)}</div>
             <div class="ad">${formatDuration(minutesWithoutPower)} sin luz</div>
             <button class="bmain bsuccess" style="margin-top:12px" onclick="setCurrentTab('log')" ${_saving ? 'disabled' : ''}>${ICONS.bulb}${_saving ? 'Guardando…' : 'Volvió la luz'}</button>
+            ${buildDiscardControls()}
         </div>`;
     }
     return `<div class="quick-actions">
@@ -467,7 +468,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
         `<div class="record-row"><div><div>${label}</div><div class="ssub">${detail}</div></div><strong>${value}</strong></div>`;
     const { longestOutage, worstDay, peakHour } = statistics;
     const recordRows = (longestOutage ? recordRow('Corte más largo', formatDuration(longestOutage.duration_minutes),
-        `${formatDate(longestOutage.start)}, ${formatTime(longestOutage.start)} – ${formatTime(longestOutage.end)}`) : '')
+        `${formatDate(longestOutage.start)}, ${formatTimeRange(longestOutage.start, longestOutage.end)}`) : '')
         + (worstDay ? recordRow('Día con más horas sin luz', formatDuration(worstDay.minutes),
             `${caracasLocaleDateStr(worstDay.date, 'es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, ${outageCount(worstDay.count)}`) : '')
         + (peakHour !== null ? recordRow('Hora en que más se va', `${padZero(peakHour)}:00`, 'en todo tu historial') : '');
@@ -595,18 +596,40 @@ function buildStartCard() {
     </div>`;
 }
 
+// Solo aparece durante los primeros 30 segundos (canDiscardOutage) y pide confirmación.
+function buildDiscardControls() {
+    if (!canDiscardOutage()) return '';
+    if (!appState.confirmCancelOutage) {
+        return `<button class="blink" onclick="appState.confirmCancelOutage = true; render()">¿Lo tocaste por error? Descartar este corte</button>`;
+    }
+    return `<div class="confirm-row"><span>¿Descartar este corte? No quedará en tu historial.</span>
+        <div class="hactions">
+            <button class="byes" onclick="cancelOutage()" ${appState._saving ? 'disabled' : ''}>Sí, descartar</button>
+            <button class="bno" onclick="appState.confirmCancelOutage = false; render()">No</button>
+        </div></div>`;
+}
+
+// Salida y regreso con su fecha, para cortes de minutos o de varios días. `form` es 'manual' o 'edit'.
+function buildPastOutageFields(form) {
+    const startDate = appState[`${form}Date`], startTime = appState[`${form}StartTime`];
+    const endDate   = appState[`${form}EndDate`], endTime = appState[`${form}EndTime`];
+    const dateField = (label, key, value) => `<div class="ff"><label>${label}</label><input aria-label="${label}: fecha" type="date" max="${getTodayDate()}" value="${value}" onchange="updateAppState('${key}', this.value)"></div>`;
+    const timeField = (key, value) => `<div class="ff"><label>Hora</label>${buildTimePicker(key, value)}</div>`;
+    const parsed  = parseOutageDateTime(startDate, startTime, endTime, endDate);
+    const isLong  = parsed && parsed.durationMinutes >= 1440;
+    const nextDay = parsed && caracasDateStr(parsed.end) !== endDate;
+    const preview = !parsed ? 'El regreso debe ser después de la salida.'
+        : `Duró ${formatDuration(parsed.durationMinutes)}${isLong ? ` (más de ${Math.floor(parsed.durationMinutes / 1440)} día${parsed.durationMinutes >= 2880 ? 's' : ''})` : ''}${nextDay ? ' y volvió al día siguiente' : ''}.`;
+    return `<div class="trow">${dateField('Se fue', `${form}Date`, startDate)}${timeField(`${form}StartTime`, startTime)}</div>
+        <div class="trow">${dateField('Volvió', `${form}EndDate`, endDate)}${timeField(`${form}EndTime`, endTime)}</div>
+        <div class="hint">${preview}</div>`;
+}
+
 function buildEndCard(minutesWithoutPower) {
-    const { activeOutage, endDate, endTime, confirmCancelOutage, _saving } = appState;
-    const cancelControls = confirmCancelOutage
-        ? `<div class="confirm-row"><span>¿Descartar este corte? No quedará en tu historial.</span>
-            <div class="hactions">
-                <button class="byes" onclick="cancelOutage()" ${_saving ? 'disabled' : ''}>Sí, descartar</button>
-                <button class="bno" onclick="appState.confirmCancelOutage = false; render()">No</button>
-            </div></div>`
-        : `<button class="blink" onclick="appState.confirmCancelOutage = true; render()">Fue un error: descartar este corte</button>`;
+    const { activeOutage, endDate, endTime, _saving } = appState;
     return `<div class="card card-red">
         <div class="abanner">
-            <div class="al">Corte activo desde las ${formatTime(activeOutage.start)}</div>
+            <div class="al">Corte activo desde ${formatSince(activeOutage.start)}</div>
             <div class="ad">${formatDuration(minutesWithoutPower)} sin luz</div>
         </div>
         <h2 class="slabel">¿Cuándo volvió la luz?</h2>
@@ -627,26 +650,16 @@ function buildEndCard(minutesWithoutPower) {
         <textarea class="notes-input" aria-label="Nota opcional" maxlength="120" placeholder="Nota opcional..."
             oninput="appState.endNotes = this.value">${escapeHtml(appState.endNotes)}</textarea>
         <button class="bmain bsuccess" style="margin-top:10px" onclick="endOutage()" ${_saving ? 'disabled' : ''}>${_saving ? ICONS.clock + 'Guardando…' : ICONS.bulb + 'Volvió la luz'}</button>
-        ${cancelControls}
-        <div class="hint" style="margin:0">Las fluctuaciones se registran cuando hay luz.</div>
+        ${buildDiscardControls()}
+        <div class="hint" style="margin:8px 0 0">Las fluctuaciones se registran cuando hay luz.</div>
     </div>`;
 }
 
 function buildManualCard() {
-    const { showManualForm, manualDate, manualStartTime, manualEndTime, _saving } = appState;
+    const { showManualForm, _saving } = appState;
     let form = `<button class="blink" onclick="showNeighborHistory()">¿No recuerdas la hora? Mira los cortes de tus vecinos</button>`;
     if (showManualForm) {
-        const parsed  = manualStartTime !== manualEndTime && parseOutageDateTime(manualDate, manualStartTime, manualEndTime);
-        const nextDay = parsed && caracasDateStr(parsed.end) !== manualDate;
-        const preview = parsed
-            ? `Duró ${formatDuration(parsed.durationMinutes)}${nextDay ? ' y terminó al día siguiente' : ''}.`
-            : 'Pon la hora en que se fue y la hora en que volvió.';
-        form += `<div class="trow3" style="margin-top:8px">
-                <div class="field" style="margin:0"><label>Fecha en que se fue</label><input aria-label="Fecha en que se fue" type="date" max="${getTodayDate()}" value="${manualDate}" onchange="updateAppState('manualDate', this.value)"></div>
-                <div class="field" style="margin:0"><label>Se fue</label>${buildTimePicker('manualStartTime', manualStartTime)}</div>
-                <div class="field" style="margin:0"><label>Volvió</label>${buildTimePicker('manualEndTime', manualEndTime)}</div>
-            </div>
-            <div class="hint">${preview}</div>
+        form += `<div style="margin-top:8px">${buildPastOutageFields('manual')}</div>
             ${buildMoodPicker()}
             <textarea class="notes-input" aria-label="Nota opcional" maxlength="120" placeholder="Nota opcional..."
                 oninput="appState.manualNotes = this.value">${escapeHtml(appState.manualNotes)}</textarea>
@@ -711,7 +724,7 @@ function communitySkeleton() {
 function buildZoneBlock(zone, outages, action = () => '') {
     const minutesOf = o => (new Date(o.end) - new Date(o.start)) / 60000;
     const items = outages.map(o => `<div class="community-outage-item">
-            <span class="community-outage-time">${formatTime(o.start)} – ${formatTime(o.end)}</span>
+            <span class="community-outage-time">${formatTimeRange(o.start, o.end)}</span>
             <span class="community-outage-dur">${formatDuration(minutesOf(o))}</span>
             ${action(o)}
         </div>`).join('');
@@ -750,7 +763,8 @@ function renderNeighborHistory(now) {
     const byDay = {};
     neighbors.outages.forEach(o => { const day = caracasDateStr(new Date(o.start)); (byDay[day] = byDay[day] || []).push(o); });
     const days = Array.from({ length: neighbors.days + 1 }, (_, i) => caracasDateStr(new Date(now - i * DAY_MS)));
-    const cards = days.map(day => {
+    const olderDays = Object.keys(byDay).filter(day => !days.includes(day)).sort().reverse(); // cortes largos que empezaron antes
+    const cards = [...days, ...olderDays].map(day => {
         const outages = byDay[day] || [];
         const zones = [...new Set(outages.map(o => o.zone))].sort();
         const content = outages.length
@@ -787,7 +801,7 @@ function renderCommunityTab(now) {
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end">
                     <div class="community-user-elapsed">${formatDuration(minutesActive)}</div>
-                    <div class="community-user-location" style="margin-top:2px">desde las ${formatTime(user.start_time)}</div>
+                    <div class="community-user-location" style="margin-top:2px">desde ${formatSince(user.start_time, now)}</div>
                 </div>
             </div>`;
         }).join('');
@@ -865,7 +879,8 @@ function renderMyHistory(now) {
         const isEditing       = appState.editOutageId === outage.id;
         const moodEmoji       = moodOption ? `<span title="${escapeHtml(moodOption.label)}" style="font-size:14px">${moodOption.emoji}</span>` : '';
         const fluctuationTag  = isFluctuation ? `<span class="tag tag-fluc">FLUCTUACIÓN</span>` : '';
-        const timeRange       = isFluctuation ? '' : ` &ndash; ${outage.end ? formatTime(outage.end) : 'en curso'}`;
+        const timeRange       = isFluctuation ? formatTime(outage.start)
+            : outage.end ? formatTimeRange(outage.start, outage.end) : `${formatTime(outage.start)} – en curso`;
         const durationText    = isFluctuation
             ? `<div class="hdur-fluc">&#9889;</div>`
             : `<div class="hdur">
@@ -897,11 +912,7 @@ function renderMyHistory(now) {
             return `<div class="hitem">
                 <div style="width:100%">
                     <h2 class="slabel">Editar corte</h2>
-                    <div class="trow3">
-                        <div class="field" style="margin:0"><label>Fecha en que se fue</label><input aria-label="Fecha en que se fue" type="date" value="${appState.editDate}" onchange="appState.editDate = this.value; render()"></div>
-                        <div class="field" style="margin:0"><label>Se fue</label>${buildTimePicker('editStartTime', appState.editStartTime)}</div>
-                        <div class="field" style="margin:0"><label>Volvió</label>${buildTimePicker('editEndTime', appState.editEndTime)}</div>
-                    </div>
+                    ${buildPastOutageFields('edit')}
                     <div class="mood-row">${editMoodButtons}</div>
                     <textarea class="notes-input" aria-label="Nota opcional" placeholder="Nota opcional..." maxlength="120" oninput="appState.editNotes = this.value">${escapeHtml(appState.editNotes)}</textarea>
                     <div style="display:flex;gap:8px;margin-top:10px">
@@ -915,7 +926,7 @@ function renderMyHistory(now) {
         return `<div class="hitem ${isFluctuation ? 'hitem-fluc' : ''}">
             <div class="hmeta">
                 <div class="hdate">${formatDate(outage.start)}${fluctuationTag}${moodEmoji}</div>
-                <div class="htime">${formatTime(outage.start)}${timeRange}</div>
+                <div class="htime">${timeRange}</div>
                 ${outage.notes ? `<div class="hnotes">${escapeHtml(outage.notes)}</div>` : ''}
             </div>
             ${durationText}

@@ -126,14 +126,27 @@ function generateId() {
     return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function parseOutageDateTime(dateStr, startTimeStr, endTimeStr) {
-    var start = parseCaracasDateTime(dateStr, startTimeStr);
-    var end   = parseCaracasDateTime(dateStr, endTimeStr);
+// Un corte puede durar días: el regreso lleva su propia fecha. Con la misma fecha y una hora anterior a la
+// salida se entiende que volvió pasada la medianoche. null si falta algo o no hay un regreso posterior.
+function parseOutageDateTime(startDate, startTime, endTime, endDate = startDate) {
+    const start = parseCaracasDateTime(startDate, startTime);
+    let end = parseCaracasDateTime(endDate, endTime);
     if (isNaN(start) || isNaN(end)) return null;
-    if (end <= start) {
-        end = new Date(end.getTime() + 86400000);
-    }
-    return { start: start, end: end, durationMinutes: (end - start) / 60000 };
+    if (endDate === startDate && end < start) end = new Date(end.getTime() + DAY_MS);
+    return end > start ? { start, end, durationMinutes: (end - start) / 60000 } : null;
+}
+
+const formatShortDate = iso => caracasLocaleDateStr(new Date(iso), 'es-ES', { day: 'numeric', month: 'numeric' });
+
+// "las 14:30"; si empezó hace un día o más: "el 21/12 a las 14:30".
+function formatSince(startIso, now = new Date()) {
+    return now - new Date(startIso) >= DAY_MS ? `el ${formatShortDate(startIso)} a las ${formatTime(startIso)}` : `las ${formatTime(startIso)}`;
+}
+
+// "14:30 – 20:26"; si duró un día o más, con la fecha de regreso: "14:30 – 23/12, 20:26".
+function formatTimeRange(startIso, endIso) {
+    const endDay = new Date(endIso) - new Date(startIso) >= DAY_MS ? `${formatShortDate(endIso)}, ` : '';
+    return `${formatTime(startIso)} – ${endDay}${formatTime(endIso)}`;
 }
 
 // Hora de regreso de la luz. Con `isNow` es el instante actual; si no, la escrita a mano, que pasa al día
