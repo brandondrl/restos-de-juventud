@@ -3,6 +3,7 @@ const { getSql } = require('./_db');
 const { requireAuth } = require('./_auth');
 const { badRequest, notFound, methodNotAllowed } = require('./_http');
 const { isValidCity, isValidZone } = require('./_cities');
+const { validatePassword } = require('./_validation');
 
 module.exports = async (req, res) => {
   const sql  = getSql();
@@ -29,7 +30,7 @@ module.exports = async (req, res) => {
 
   if (req.method === 'PUT') {
     try {
-      const { city, zone, is_public, currentPassword, newPassword } = req.body;
+      const { city, zone, is_public, currentPassword, newPassword } = req.body || {};
       if (is_public !== undefined && typeof is_public !== 'boolean') return badRequest(res, 'is_public debe ser booleano');
       if (city !== undefined && typeof city !== 'string') return badRequest(res, 'city debe ser texto');
       if (zone !== undefined && typeof zone !== 'string') return badRequest(res, 'zone debe ser texto');
@@ -37,8 +38,9 @@ module.exports = async (req, res) => {
       if (!isValidZone(zone))    return badRequest(res, 'Zona no válida');
       let hash;
       if (newPassword) {
-        if (!currentPassword) return badRequest(res, 'Contraseña actual requerida');
-        if (newPassword.length < 6) return badRequest(res, 'Mínimo 6 caracteres');
+        if (!currentPassword || typeof currentPassword !== 'string') return badRequest(res, 'Contraseña actual requerida');
+        const error = validatePassword(newPassword);
+        if (error) return badRequest(res, error);
         const [row]  = await sql`SELECT password_hash FROM users WHERE id = ${user.id}`;
         const valid  = await bcrypt.compare(currentPassword, row.password_hash);
         if (!valid)  return badRequest(res, 'Contraseña actual incorrecta');

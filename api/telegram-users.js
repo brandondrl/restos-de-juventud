@@ -1,9 +1,9 @@
 const { getSql } = require('./_db');
+const { isInternalRequest } = require('./_security');
+const { forbidden } = require('./_http');
 
 module.exports = async (req, res) => {
-  if (req.headers['x-internal-secret'] !== process.env.ADMIN_SECRET) {
-    return res.status(403).end();
-  }
+  if (!isInternalRequest(req)) return forbidden(res);
   const sql = getSql();
   const rows = await sql`
     SELECT id, telegram_chat_id, push_subscription

@@ -1,6 +1,12 @@
 const { getSql } = require('./_db');
 const { requireAuth } = require('./_auth');
 
+// Entre comillas, y sin que Excel ejecute como fórmula un texto que empiece por = + - @ (CSV injection).
+function csvCell(value) {
+  const text = String(value ?? '').replace(/"/g, '""');
+  return `"${/^[=+\-@\t\r]/.test(text) ? `'${text}` : text}"`;
+}
+
 module.exports = async (req, res) => {
   if (req.method !== 'GET') return res.status(405).end();
   const user = requireAuth(req, res);
@@ -16,7 +22,7 @@ module.exports = async (req, res) => {
 
   const header = 'Inicio,Fin,Duración (min),Tipo,Notas';
   const lines = rows.map(r =>
-    `"${r.start_time}","${r.end_time || ''}","${Math.round(r.duration_minutes || 0)}","${r.type || 'corte'}","${(r.notes || '').replace(/"/g, '""')}"`
+    [r.start_time, r.end_time, Math.round(r.duration_minutes || 0), r.type || 'corte', r.notes].map(csvCell).join(',')
   );
 
   const date = new Date().toISOString().slice(0, 10);
