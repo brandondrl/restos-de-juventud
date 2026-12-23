@@ -86,7 +86,7 @@ describe('DELETE subscription', () => {
 
 describe('POST envío interno (x-internal-secret)', () => {
   it('returns 500 if VAPID is not configured', async () => {
-    const req = { method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'x' }, title: 't', body: 'b' } };
+    const req = { method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'https://fcm.googleapis.com/x' }, title: 't', body: 'b' } };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(500);
@@ -105,7 +105,7 @@ describe('POST envío interno (x-internal-secret)', () => {
     process.env.VAPID_PUBLIC_KEY = 'pub';
     process.env.VAPID_PRIVATE_KEY = 'priv';
     webpush.sendNotification.mockResolvedValueOnce({});
-    const req = { method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'x' }, title: 't', body: 'b' } };
+    const req = { method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'https://fcm.googleapis.com/x' }, title: 't', body: 'b' } };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith({ ok: true });
@@ -115,7 +115,7 @@ describe('POST envío interno (x-internal-secret)', () => {
     process.env.VAPID_PUBLIC_KEY = 'pub';
     process.env.VAPID_PRIVATE_KEY = 'priv';
     webpush.sendNotification.mockRejectedValueOnce({ statusCode: 410, message: 'Gone' });
-    const req = { method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'x' }, title: 't', body: 'b' } };
+    const req = { method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'https://fcm.googleapis.com/x' }, title: 't', body: 'b' } };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(410);
@@ -139,5 +139,31 @@ describe('method not allowed', () => {
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(405);
+  });
+});
+
+describe('destino de los avisos: lo que se acepta es a donde se conecta', () => {
+  const { validatePushSubscription } = require('../_validation');
+  const nodeUrl = require('url');
+
+  it.each([...'{}`"\'*!$&();=+,~_|^<\\\t @:#?%', '%7B'])('un host ajeno seguido de %j no se acepta', char => {
+    expect(validatePushSubscription({ endpoint: `https://malo.example${char}.push.apple.com/x` })).not.toBeNull();
+  });
+
+  it.each(['https://u:p@fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.malo.example/x', ['https://fcm.googleapis.com/x'], null])(
+    'rechaza %j', endpoint => expect(validatePushSubscription({ endpoint })).not.toBeNull());
+
+  it.each(['https://fcm.googleapis.com/fcm/send/ab:APA91-x_y', 'https://updates.push.services.mozilla.com/wpush/v2/gAA', 'https://wns2-par02p.notify.windows.com/w/?token=BQ%3d', 'https://web.push.apple.com/QA'])(
+    'acepta %s y web-push se conecta a ese mismo host', endpoint => {
+      expect(validatePushSubscription({ endpoint })).toBeNull();
+      expect(nodeUrl.parse(endpoint).hostname).toBe(new URL(endpoint).hostname);
+    });
+
+  it('una suscripción guardada con otro destino no se envía', async () => {
+    Object.assign(process.env, { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv' });
+    const res = mockRes();
+    await handler({ method: 'POST', headers: { 'x-internal-secret': 'default-admin-secret' }, body: { subscription: { endpoint: 'https://malo.example/x' }, title: 't', body: 'b' } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
   });
 });
