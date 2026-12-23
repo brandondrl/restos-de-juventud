@@ -3,7 +3,8 @@ async function initialize() {
     const resetToken = params.get('reset');
     const resetUser  = params.get('user') || '';
     if (resetToken) {
-        http.post('/api/auth/logout', {}).catch(function(){});
+        http.post('/api/auth/logout', {});
+        clearSnapshot();
         authState.resetToken    = resetToken;
         authState.resetUsername = resetUser;
         authState.resetMode     = true;
@@ -12,18 +13,96 @@ async function initialize() {
         render();
         return;
     }
-    try {
-        const user = await http.get('/api/auth/me');
-        authState.currentUser  = user;
-        authState.sessionExpiry = user.expiresAt || null;
-        authState.isLoading    = false;
-        await loadApplicationData();
-    } catch {
-        authState.isLoading = false;
-        appState.isLoading = false;
-        render();
-    }
+    const saved = readSnapshot();
+    if (saved) { showData(saved); authState.isLoading = false; render(); }
+    await syncFromServer();
+    if (authState.currentUser) startSession();
     setInterval(checkSessionExpiry, 60000);
+    keepAppUpdated(); // al final: en una red lenta, primero los datos
+}
+
+function showData({ user, sessionExpiry, outages, activeOutage, syncedAt }) {
+    const isSame = JSON.stringify([appState.outages, appState.activeOutage]) === JSON.stringify([outages, activeOutage]);
+    authState.currentUser   = user;
+    authState.sessionExpiry = sessionExpiry || null;
+    appState.syncedAt       = syncedAt;
+    appState.isLoading      = false;
+    if (isSame) return;
+    appState.outages      = outages;
+    appState.activeOutage = activeOutage;
+    appState._cacheVersion++;
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const SLOW_SYNC_MS = 800; // si tarda menos, no vale la pena decir "Actualizando…"
+const STALE_MS = 30000;
+let localChanges = 0; // cambios hechos en este teléfono desde que se abrió
+let isSyncing = false;
+
+// Trae lo del servidor sin interrumpir. Lo que llega solo se muestra si nadie registró nada mientras tanto;
+// si lo hizo, esa respuesta ya es vieja: se descarta y se pide otra vez cuando termina de guardarse.
+async function syncFromServer() {
+    if (isSyncing) return;
+    isSyncing = true;
+    const slowNotice = setTimeout(() => setSyncStatus('syncing'), SLOW_SYNC_MS);
+    let status = 'ok';
+    try {
+        let fresh, changesBefore;
+        do {
+            while (appState._saving) await wait(100);
+            changesBefore = localChanges;
+            const [user, outages, activeOutage] = await Promise.all(
+                ['/api/auth/me', '/api/outages', '/api/active'].map(http.get));
+            fresh = { user, sessionExpiry: user.expiresAt, outages, activeOutage, syncedAt: Date.now() };
+            while (appState._saving || (!appState.isLoading && isInteracting())) await wait(200);
+        } while (localChanges !== changesBefore);
+        showData(fresh);
+        saveSnapshot();
+    } catch (error) {
+        if (error && error.status === 401) {
+            clearSession();
+        } else {
+            status = 'offline';
+            if (!authState.currentUser) authState.errorMessage = 'Sin conexión. Revisa tu internet y recarga la página.';
+        }
+    }
+    clearTimeout(slowNotice);
+    isSyncing = false;
+    authState.isLoading = false;
+    appState.isLoading  = false;
+    appState.syncStatus = status;
+    syncClockFields();
+    render();
+}
+
+function setSyncStatus(status) { appState.syncStatus = status; render(); }
+
+function clearSession() {
+    clearSnapshot();
+    authState.currentUser   = null;
+    authState.sessionExpiry = null;
+    appState.outages        = [];
+    appState.activeOutage   = null;
+    appState._cacheVersion++;
+    communityState.data     = null;
+    communityState.neighbors = null;
+    profileState.isOpen     = false;
+    profileState.profileData = null;
+}
+
+// La app guardada en el teléfono (sw.js) abre sin esperar a la red. Una versión nueva se descarga completa por
+// detrás y se estrena en la siguiente apertura: nunca se mezclan archivos de dos versiones.
+async function keepAppUpdated() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+        const registration = await navigator.serviceWorker.register('/sw.js');
+        const activate = worker => worker && worker.postMessage('activate');
+        activate(registration.waiting);
+        registration.addEventListener('updatefound', () => {
+            const worker = registration.installing;
+            worker.addEventListener('statechange', () => { if (worker.state === 'installed') activate(worker); });
+        });
+    } catch (error) { console.error('Service worker no disponible', error); }
 }
 
 const RISK_ALERT_BODIES = {
@@ -50,16 +129,11 @@ function checkRiskNotification() {
 async function loadApplicationData() {
     appState.isLoading = true;
     render();
-    const [outages, activeOutage] = await Promise.all([
-        http.get('/api/outages'),
-        http.get('/api/active'),
-    ]);
-    appState.outages      = outages;
-    appState._cacheVersion++;
-    appState.activeOutage = activeOutage;
-    appState.isLoading    = false;
-    syncClockFields();
-    render();
+    await syncFromServer();
+    if (authState.currentUser) startSession();
+}
+
+function startSession() {
     if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().then(perm => {
             if (perm === 'granted') registerPushSubscription();
@@ -93,15 +167,23 @@ document.addEventListener('pointerdown', () => { isTouching = true; }, { passive
     document.addEventListener(type, () => setTimeout(() => { isTouching = false; }, 300), { passive: true }));
 document.addEventListener('touchstart', () => {}, { passive: true }); // sin esto, Safari en iPhone no aplica :active
 
-// Redibujado automático (reloj, volver a la app). render() reemplaza toda la pantalla: hacerlo mientras se
-// escribe cierra el teclado, y a mitad de un toque anula el botón pulsado.
+// Los redibujados automáticos esperan a que se termine de escribir o de tocar.
+function isInteracting() {
+    return isTouching || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+}
+
 function refreshView() {
-    const isTyping = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
-    if (!authState.currentUser || isTyping || isTouching || appState._saving) return;
+    if (!authState.currentUser || isInteracting() || appState._saving) return;
     syncClockFields();
     render();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshView(); });
+// Al volver a la app: lo que se haya registrado por Telegram o en otro teléfono aparece solo.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    refreshView();
+    if (authState.currentUser && Date.now() - (appState.syncedAt || 0) > STALE_MS) syncFromServer();
+});
+window.addEventListener('online', () => { if (authState.currentUser) syncFromServer(); });
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && profileState.isOpen) { profileState.isOpen = false; render(); }
 });
@@ -127,11 +209,7 @@ async function logout() {
     const response = await http.post('/api/auth/logout', {});
     // La cookie solo la borra el servidor: sin su confirmación, la sesión sigue abierta en este teléfono.
     if (!response.ok) { showToast('No se pudo cerrar la sesión. Revisa tu conexión y reintenta.', 'error'); return; }
-    authState.currentUser = null;
-    appState.outages      = [];
-    appState._cacheVersion++;
-    appState.activeOutage = null;
-    profileState.isOpen   = false;
+    clearSession();
     render();
 }
 
@@ -141,6 +219,7 @@ async function saveChange({ apply, send, success, failure }) {
     if (appState._saving) return;
     const before = { ...appState };
     appState._saving = true;
+    localChanges++;
     apply();
     const changed = Object.keys(appState).filter(key => key !== '_saving' && appState[key] !== before[key]);
     appState._cacheVersion++;
@@ -148,11 +227,15 @@ async function saveChange({ apply, send, success, failure }) {
     const response = await send();
     appState._saving = false;
     if (response.ok) {
+        saveSnapshot();
         showToast(success, 'success');
     } else {
         changed.forEach(key => { appState[key] = before[key]; });
         appState._cacheVersion++;
-        showToast(response.status === 0 ? 'Sin conexión: no se guardó. Reintenta.' : failure, 'error');
+        const isConflict = response.status === 409; // ya estaba registrado por Telegram o en otro teléfono
+        showToast(isConflict ? `${(await response.json()).error}. Te mostramos ese registro.`
+            : response.status === 0 ? 'Sin conexión: no se guardó. Reintenta.' : failure, isConflict ? 'info' : 'error');
+        if (isConflict) syncFromServer();
     }
     render();
 }
@@ -203,7 +286,7 @@ async function endOutage() {
             appState.endNotes     = '';
             appState.endIsNow     = true;
         },
-        send: () => http.post('/api/outages', outage), // el servidor cierra también el corte activo
+        send: () => http.post('/api/outages', { ...outage, closing: true }), // el servidor cierra también el corte activo
         success: `Corte guardado: ${formatDuration(outage.duration_minutes)}`,
         failure: 'Error al guardar. Reintenta.',
     });
@@ -311,6 +394,8 @@ async function saveProfile() {
             authState.currentUser.city      = profileState.editCity;
             authState.currentUser.zone      = profileState.editZone;
             authState.currentUser.is_public = profileState.isPublic;
+            communityState.data = communityState.neighbors = null; // dependen de la ciudad
+            saveSnapshot();
         }
         profileState.isSaving = false;
         render();
@@ -326,10 +411,7 @@ async function deleteAccount() {
     try {
         const response = await http.delete('/api/account');
         if (!response.ok) { showToast('Error al borrar la cuenta. Reintenta.', 'error'); profileState.confirmDelete = false; render(); return; }
-        authState.currentUser = null;
-        appState.outages      = [];
-        appState.activeOutage = null;
-        profileState.isOpen   = false;
+        clearSession();
         render();
     } catch {
         showToast('Error de red. Reintenta.', 'error');

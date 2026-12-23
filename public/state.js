@@ -49,6 +49,8 @@ var appState = {
     forecastDayStored: (function () {
         try { return readStoredForecastDay(window.localStorage); } catch { return null; }
     })(),
+    syncStatus:       'ok', // 'ok' | 'syncing' | 'offline'
+    syncedAt:         null,
     _saving:          false,
     _cacheVersion:    0,
 };
@@ -76,6 +78,34 @@ var profileState = {
 var communityState = {
     isLoading: false,
     data:      null,
+    neighbors: null,
 };
 
 var lastNotifiedHour = -1;
+
+// Lo último que mandó el servidor, guardado en este teléfono para abrir al instante.
+// Se borra al cerrar sesión. Si el navegador no deja guardar, la app funciona igual, solo que espera a la red.
+const SNAPSHOT_KEY = 'rdj_snapshot_v1';
+
+function readSnapshot(now = Date.now()) {
+    try {
+        const saved = JSON.parse(window.localStorage.getItem(SNAPSHOT_KEY));
+        const isUsable = saved && saved.user && saved.user.id && Array.isArray(saved.outages)
+            && !(saved.sessionExpiry && new Date(saved.sessionExpiry) <= now);
+        return isUsable ? saved : null;
+    } catch { return null; }
+}
+
+function saveSnapshot() {
+    if (!authState.currentUser || appState.isLoading) return;
+    try {
+        window.localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({
+            user: authState.currentUser, sessionExpiry: authState.sessionExpiry,
+            outages: appState.outages, activeOutage: appState.activeOutage, syncedAt: appState.syncedAt,
+        }));
+    } catch { clearSnapshot(); }
+}
+
+function clearSnapshot() {
+    try { window.localStorage.removeItem(SNAPSHOT_KEY); } catch { /* sin almacenamiento no hay nada que borrar */ }
+}

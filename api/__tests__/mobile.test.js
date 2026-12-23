@@ -2,46 +2,13 @@
 // y respuesta inmediata de los botones de registro. Carga los <script> de index.html con un DOM mínimo.
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { loadApp, settle } = require('../__mocks__/web-app');
 
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
 const read = file => fs.readFileSync(path.join(PUBLIC, file), 'utf8');
 const css = read('style.css');
 const HOUR = 3600000;
 
-function loadApp() {
-  const root = { innerHTML: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
-  const toasts = [];
-  const requests = [];
-  const document = {
-    hidden: false, activeElement: null,
-    addEventListener() {}, querySelectorAll: () => [], getElementById: id => (id === 'app' ? root : null),
-  };
-  class Notyf { constructor() { this.success = m => toasts.push(`ok: ${m}`); this.error = m => toasts.push(`error: ${m}`); this.open = o => toasts.push(`${o.type}: ${o.message}`); } }
-  const app = {
-    console, Intl, URLSearchParams, URL, crypto: globalThis.crypto, document, Notyf, navigator: {},
-    location: { search: '' }, history: { replaceState() {} }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    addEventListener() {}, setInterval: () => 1, setTimeout, clearTimeout,
-    fetch: (url, options = {}) => new Promise((resolve, reject) => {
-      if (!options.method) { reject(new Error('sin sesión')); return; }
-      requests.push({ url, method: options.method, body: options.body && JSON.parse(options.body), options,
-        ok: () => resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }),
-        fail: () => resolve({ ok: false, status: 500, json: async () => ({ error: 'x' }) }),
-        offline: () => reject(new TypeError('Failed to fetch')) });
-    }),
-  };
-  app.window = app;
-  app.self = app;
-  vm.createContext(app);
-  [...read('index.html').matchAll(/<script src="\/([^"]+)"/g)].map(m => m[1]).filter(f => !f.startsWith('lib/'))
-    .forEach(file => vm.runInContext(read(file), app, { filename: file }));
-  app.authState.isLoading = false;
-  app.authState.currentUser = { username: 'ana', city: '', zone: '', is_public: true };
-  app.appState.isLoading = false;
-  app.setCurrentTab('log');
-  return { app, state: app.appState, html: () => root.innerHTML, toasts, requests };
-}
-const settle = () => new Promise(resolve => setImmediate(resolve));
 
 describe('registrar responde al instante', () => {
   it('"Se fue la luz" cambia la pantalla antes de que conteste el servidor', async () => {

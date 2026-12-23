@@ -197,10 +197,10 @@ function authSkeleton() {
 function render() {
     const container = document.getElementById('app');
     if (authState.isLoading) {
-        container.innerHTML = authSkeleton();
+        patchHtml(container, authSkeleton());
         return;
     }
-    container.innerHTML = authState.currentUser ? renderApp() : renderAuthScreen();
+    patchHtml(container, authState.currentUser ? renderApp() : renderAuthScreen());
 }
 
 function renderAuthScreen() {
@@ -296,6 +296,18 @@ function renderAuthScreen() {
     </div></main>`;
 }
 
+// Mismo renglón para la fecha y el estado de los datos: avisar no mueve la pantalla.
+function buildHeaderNote(now) {
+    if (appState.syncStatus === 'syncing') return 'Actualizando…';
+    if (appState.syncStatus === 'offline') {
+        const at = appState.syncedAt ? new Date(appState.syncedAt) : null;
+        if (!at) return 'Sin conexión';
+        const isToday = caracasDateStr(at) === caracasDateStr(now);
+        return `Sin conexión · datos ${isToday ? `de las ${caracasTimeStr(at)}` : `del ${caracasLocaleDateStr(at, 'es-ES', { day: 'numeric', month: 'short' })}`}`;
+    }
+    return caracasLocaleDateStr(now, 'es-ES', { weekday: 'short', day: 'numeric', month: 'long' });
+}
+
 function renderApp() {
     const now = new Date();
     const { outages, activeOutage, currentTab } = appState;
@@ -353,7 +365,7 @@ function renderApp() {
                 <svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:#f59e0b;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 <div>
                     <h1 class="htitle">Monitor de Cortes</h1>
-                    <div class="hsub">${caracasLocaleDateStr(now, 'es-ES', { weekday: 'short', day: 'numeric', month: 'long' })}</div>
+                    <div class="hsub" role="status">${buildHeaderNote(now)}</div>
                 </div>
             </div>
             <div class="hright">
@@ -362,7 +374,7 @@ function renderApp() {
             </div>
         </header>
         <nav class="tabs" aria-label="Secciones">${tabButtons}</nav>
-        <main>
+        <main data-key="${currentTab}">
             ${sessionBanner}
             ${activeBanner}
             <div class="content">${tabContent}</div>

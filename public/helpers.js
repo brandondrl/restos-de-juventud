@@ -8,6 +8,49 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+// Dibuja `html` cambiando solo los nodos distintos: sin parpadeo, y sin perder el teclado, el foco, el scroll
+// ni el botón que se está tocando. `data-key` distinto = otra pantalla: ahí sí se reemplaza entera.
+function patchHtml(root, html) {
+    const next = root.cloneNode(false);
+    next.innerHTML = html;
+    patchChildren(root, next);
+}
+
+function patchChildren(current, next) {
+    const nextNodes = Array.from(next.childNodes);
+    nextNodes.forEach((nextNode, i) => {
+        const node = current.childNodes[i];
+        if (!node) current.appendChild(nextNode);
+        else if (isSameNode(node, nextNode)) patchNode(node, nextNode);
+        else current.replaceChild(nextNode, node);
+    });
+    while (current.childNodes.length > nextNodes.length) current.removeChild(current.lastChild);
+}
+
+function isSameNode(a, b) {
+    if (a.nodeName !== b.nodeName) return false;
+    return a.nodeType !== 1 || ['data-key', 'type'].every(name => a.getAttribute(name) === b.getAttribute(name));
+}
+
+function patchNode(node, next) {
+    if (node.nodeType !== 1) {
+        if (node.nodeValue !== next.nodeValue) node.nodeValue = next.nodeValue;
+        return;
+    }
+    const isField = /^(INPUT|TEXTAREA|SELECT)$/.test(node.nodeName);
+    // Lo que se está escribiendo se respeta, salvo que la app haya puesto otro valor.
+    const keepsTyping = isField && document.activeElement === node && node.defaultValue === next.defaultValue;
+    Array.from(next.attributes).forEach(({ name, value }) => {
+        if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+    });
+    Array.from(node.attributes).forEach(({ name }) => {
+        const openedByUser = name === 'open' && node.nodeName === 'DETAILS';
+        if (!next.hasAttribute(name) && !openedByUser) node.removeAttribute(name);
+    });
+    patchChildren(node, next);
+    if (isField && !keepsTyping && node.value !== next.value) node.value = next.value;
+}
+
 function setNestedValue(path, value) {
     const parts = path.split('.');
     let obj = window;
