@@ -65,6 +65,8 @@ svg{overflow:hidden;flex-shrink:0;}
 .card-last{margin-bottom:0;}
 .slabel{font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;}
 .section-title{margin:18px 0 8px;}
+.return-title{font-size:16px;font-weight:700;line-height:1.35;color:var(--text);margin:4px 0;}
+.share-link{width:100%;justify-content:center;margin-top:10px;text-decoration:none;}
 .hint{font-size:13px;line-height:1.45;color:var(--text2);margin-bottom:10px;}
 .field-error{font-size:14px;font-weight:600;color:var(--red-t);margin-bottom:8px;}
 .forecast-tomorrow{border-top:1px solid var(--border);margin-top:12px;padding-top:12px;}

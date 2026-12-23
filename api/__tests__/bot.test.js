@@ -128,7 +128,8 @@ describe('/estado', () => {
     state.active = { id: 'a', start: new Date(+T0 - 300 * MINUTE).toISOString() };
     await say('/estado');
     expect(lastText()).toMatch(/Llevas \*5h\*/);
-    expect(lastText()).toMatch(/unas \*1h\*/);
+    const { caracasTimeStr } = require('../../public/timezone.js');
+    expect(lastText()).toContain(`*Suele volver cerca de las ${caracasTimeStr(new Date(+T0 + 60 * MINUTE))}*`);
   });
 });
 

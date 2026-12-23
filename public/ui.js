@@ -123,7 +123,7 @@ function forecastStatusHtml(forecast, color) {
 
 function buildTomorrowSummary(forecast, dayOfWeek) {
     if (!forecast) return `<div style="margin-top:8px;font-size:12px;color:var(--text2)">Sin datos suficientes para mañana.</div>`;
-    if (forecast.type === 'safe') return `<div style="margin-top:8px;font-size:13px;color:var(--grn-t)">&#10003; Sin riesgo significativo mañana.</div>`;
+    if (forecast.type === 'safe') return `<div style="margin-top:8px;font-size:13px;color:var(--grn-t)">Sin riesgo significativo mañana.</div>`;
     const levelColor = forecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
     return `<div style="margin-top:8px">
         <div style="font-size:13px;font-weight:600;margin-bottom:4px">Riesgo: ${escapeHtml(forecast.ranges)}</div>
@@ -138,7 +138,7 @@ function buildTelegramSection() {
     if (profileData.has_telegram) {
         return `<div class="toggle-row">
             <div>
-                <div style="font-size:14px;color:var(--grn-t)">&#10003; Telegram vinculado</div>
+                <div style="font-size:14px;color:var(--grn-t)">Telegram vinculado</div>
                 <div style="font-size:12px;color:var(--text3)">@RestosDeJuventudBot</div>
             </div>
             <button class="bno" onclick="unlinkTelegram()">Desvincular</button>
@@ -156,7 +156,7 @@ function buildTelegramSection() {
             </div>
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
                 <div style="font-size:26px;font-weight:700;letter-spacing:6px;color:var(--amber);font-family:monospace">${escapeHtml(telegramToken)}</div>
-                <button class="bsm" onclick="navigator.clipboard.writeText('${escapeHtml(telegramToken)}').then(() => { this.textContent = '✓ Copiado'; setTimeout(() => this.textContent = 'Copiar', 1500) })">Copiar</button>
+                <button class="bsm" onclick="navigator.clipboard.writeText('${escapeHtml(telegramToken)}').then(() => { this.textContent = 'Copiado'; setTimeout(() => this.textContent = 'Copiar', 1500) })">Copiar</button>
             </div>
             <a class="bsm" href="${deepLink}" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg>
@@ -290,7 +290,7 @@ function renderAuthScreen() {
             <button class="auth-tab ${isLoginTab ? 'active' : ''}" onclick="updateAuthState('activeTab', 'login')">Entrar</button>
             <button class="auth-tab ${!isLoginTab ? 'active' : ''}" onclick="updateAuthState('activeTab', 'register')">Registrarse</button>
         </div>
-        ${authState.resetSuccess ? `<div style="background:var(--grn-bg);border:1px solid var(--grn-bd);color:var(--grn-t);padding:8px 12px;border-radius:var(--rs);font-size:13px;margin-bottom:12px">&#10003; Contraseña actualizada. Ya puedes entrar.</div>` : ''}
+        ${authState.resetSuccess ? `<div style="background:var(--grn-bg);border:1px solid var(--grn-bd);color:var(--grn-t);padding:8px 12px;border-radius:var(--rs);font-size:13px;margin-bottom:12px">Contraseña actualizada. Ya puedes entrar.</div>` : ''}
         ${errorBanner}
         ${isLoginTab ? loginForm : registerForm}
         <p class="auth-note" style="margin-top:18px">
@@ -397,9 +397,11 @@ function renderApp() {
 function buildQuickActions(minutesWithoutPower) {
     const { activeOutage, _saving } = appState;
     if (activeOutage) {
+        const estimate = getReturnEstimate(appState.outages, minutesWithoutPower);
         return `<div class="card card-red">
             <div class="al">Sin luz desde ${formatSince(activeOutage.start)}</div>
             <div class="ad">${formatDuration(minutesWithoutPower)} sin luz</div>
+            ${estimate ? `<div class="return-title">${returnText(estimate, null, minutesWithoutPower).title}</div>` : ''}
             <button class="bmain bsuccess" style="margin-top:12px" onclick="setCurrentTab('log')" ${_saving ? 'disabled' : ''}>${ICONS.bulb}${_saving ? 'Guardando…' : 'Volvió la luz'}</button>
             ${buildDiscardControls()}
         </div>`;
@@ -499,7 +501,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
     if (!tomorrowForecast) {
         tomorrowContent = `<div style="font-size:12px;color:var(--text3)">Sin datos suficientes.</div>`;
     } else if (tomorrowForecast.type === 'safe') {
-        tomorrowContent = `<div style="font-size:13px;color:var(--grn-t)">&#10003; Sin riesgo significativo.</div>`;
+        tomorrowContent = `<div style="font-size:13px;color:var(--grn-t)">Sin riesgo significativo.</div>`;
     } else {
         const tmLevelColor = tomorrowForecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
         tomorrowContent = `
@@ -538,11 +540,25 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
         </div>`;
 }
 
+// Abre WhatsApp con el mensaje escrito; quien comparte lo ve y lo puede cambiar antes de enviarlo.
+function buildWhatsAppLink(text) {
+    return `<a class="bsm share-link" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ICONS.share}Compartir por WhatsApp</a>`;
+}
+
+// Nunca lleva usuario, ciudad ni zona.
+function outageShareText(estimateText) {
+    const since = formatSince(appState.activeOutage.start).replace(/^las/, 'a las');
+    return `⚡ Se me fue la luz ${since}.${estimateText ? ` ${estimateText}.` : ''} ¿A ti también se te fue? Anótalo aquí: ${APP_URL}`;
+}
+
+const INVITE_TEXT = `Estoy anotando los cortes de luz con esta página: te dice a qué hora es más probable que se vaya. Mientras más vecinos anotemos, mejor sabremos dónde no hay luz: ${APP_URL}`;
+
 // Cuánto falta para que vuelva la luz, según los cortes recientes que ya duraron más que este.
 function buildReturnCard(minutesWithoutPower) {
     const typical = getTypicalDuration(appState.outages);
     if (!typical) return '';
     const estimate = getReturnEstimate(appState.outages, minutesWithoutPower);
+    const text     = returnText(estimate, typical, minutesWithoutPower);
     const overdue  = minutesWithoutPower > typical.minutes;
     const percent  = Math.min((minutesWithoutPower / typical.minutes) * 100, 100);
     const cells = estimate ? estimate.horizons.map(({ minutes, probability }) => {
@@ -553,13 +569,16 @@ function buildReturnCard(minutesWithoutPower) {
             <div style="font-size:12px;color:var(--text2);margin-top:2px">${minutes < 60 ? `${minutes} min` : `${minutes / 60}h`}</div>
         </div>`;
     }).join('') : '';
-    const estimateHtml = estimate
-        ? `<div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600">Probabilidad de que vuelva en los próximos</div>
-           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
-           <div style="font-size:12px;color:var(--text3);line-height:1.5">Suele volver en unas ${formatDuration(estimate.remainingMinutes)}. Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>`
-        : `<div style="font-size:12px;color:var(--text2)">Ya duró más que casi todos tus cortes recientes: no hay con qué estimar cuándo vuelve.</div>`;
+    const chances = estimate ? `<details>
+            <summary style="font-size:13px;color:var(--text2);cursor:pointer">Ver las probabilidades</summary>
+            <div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600">Probabilidad de que vuelva en los próximos</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
+            <div style="font-size:12px;color:var(--text3);line-height:1.5">Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>
+        </details>` : '';
     return `<div class="card">
         <h2 class="slabel">¿Cuándo volverá?</h2>
+        <div class="return-title">${text.title}</div>
+        ${text.detail ? `<div class="hint" style="margin-bottom:12px">${text.detail}</div>` : ''}
         <div style="margin-bottom:10px">
             <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:5px">
                 <span>${overdue ? '⚠ Ya duró más de lo normal' : 'Lleva / suele durar'}</span>
@@ -569,7 +588,8 @@ function buildReturnCard(minutesWithoutPower) {
                 <div style="height:100%;width:${percent}%;background:${overdue ? 'var(--red-bd)' : 'var(--amber)'};border-radius:4px"></div>
             </div>
         </div>
-        ${estimateHtml}
+        ${chances}
+        ${buildWhatsAppLink(outageShareText(estimate && text.title))}
     </div>`;
 }
 
@@ -780,7 +800,7 @@ function renderCommunityTab(now) {
     const myCity = authState.currentUser?.city || '';
     const totalsGrid = `<div class="community-totals-grid">
         <div class="scard"><div class="sval-grn">${totals.total_users}</div><div class="slb">Usuarios registrados</div></div>
-        <div class="scard"><div class="${totals.active_now > 0 ? 'sval-ora' : 'sval-grn'}">${totals.active_now}</div><div class="slb">Sin luz ahora</div></div>
+        <div class="scard"><div class="${totals.active_now > 0 ? 'sval-ora' : 'sval'}">${totals.active_now}</div><div class="slb">Avisan que no tienen luz</div></div>
     </div>`;
     let activeUsersCard;
     if (activeUsers.length > 0) {
@@ -802,7 +822,8 @@ function renderCommunityTab(now) {
         }).join('');
         activeUsersCard = `<div class="card" style="margin-bottom:12px"><h2 class="slabel">Sin luz ahora</h2>${userRows}</div>`;
     } else {
-        activeUsersCard = `<div class="card card-grn" style="margin-bottom:12px"><div style="font-size:14px;color:var(--grn-t)">&#10003; Nadie sin luz ahora mismo.</div></div>`;
+        activeUsersCard = `<div class="card" style="margin-bottom:12px"><div style="font-size:14px">Nadie ha avisado de un corte ahora mismo.</div>
+            <div class="hint" style="margin:6px 0 0">Puede haber zonas sin luz: aquí solo se ve a quienes lo registran.</div></div>`;
     }
     let cityTimelineCard = '';
     if (todayOutages && todayOutages.length > 0) {
@@ -835,7 +856,8 @@ function renderCommunityTab(now) {
     }
     return totalsGrid + activeUsersCard + cityTimelineCard + `
         <button class="bmore" style="margin-top:0" onclick="showNeighborHistory()">${ICONS.history}Ver los cortes de días anteriores</button>
-        <button class="bmore" onclick="refreshCommunity()" ${communityState.isLoading ? 'disabled' : ''}>&#8635; ${communityState.isLoading ? 'Actualizando…' : 'Actualizar'}</button>`;
+        <button class="bmore" onclick="refreshCommunity()" ${communityState.isLoading ? 'disabled' : ''}>&#8635; ${communityState.isLoading ? 'Actualizando…' : 'Actualizar'}</button>
+        ${buildWhatsAppLink(INVITE_TEXT)}`;
 }
 
 function renderHistoryTab(now) {
@@ -952,8 +974,8 @@ function renderProfileOverlay() {
             skEl('48px','26px','border-radius:13px') +
         '</div>';
     } else if (profileState.profileData) {
-        const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">&#10003; Cambios guardados</div>` : '';
-        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">&#10003; Contraseña actualizada</div>` : '';
+        const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">Cambios guardados</div>` : '';
+        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">Contraseña actualizada</div>` : '';
         const passwordError   = profileState.passwordError   ? `<div class="auth-err" role="alert">${escapeHtml(profileState.passwordError)}</div>` : '';
         const deleteConfirm   = profileState.confirmDelete
             ? `<div style="font-size:13px;color:var(--red-t);margin-bottom:8px;font-weight:600">¿Seguro? Se borrarán ${stats.total_cortes} cortes y ${stats.total_flucs} fluctuaciones.</div>
