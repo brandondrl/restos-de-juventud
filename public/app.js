@@ -37,14 +37,16 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const SLOW_SYNC_MS = 800; // si tarda menos, no vale la pena decir "Actualizando…"
 const STALE_MS = 30000;
 let localChanges = 0; // cambios hechos en este teléfono desde que se abrió
-let isSyncing = false;
+let sessionId = 0;           // cambia al entrar y al salir: lo pedido en otra sesión se descarta
+let syncingSession = null;
 
 // Trae lo del servidor sin interrumpir. Lo que llega solo se muestra si nadie registró nada mientras tanto;
 // si lo hizo, esa respuesta ya es vieja: se descarta y se pide otra vez cuando termina de guardarse.
 async function syncFromServer() {
-    if (isSyncing) return;
-    isSyncing = true;
-    const slowNotice = setTimeout(() => setSyncStatus('syncing'), SLOW_SYNC_MS);
+    const session = sessionId;
+    if (syncingSession === session) return;
+    syncingSession = session;
+    const slowNotice = setTimeout(() => { if (session === sessionId) setSyncStatus('syncing'); }, SLOW_SYNC_MS);
     let status = 'ok';
     try {
         let fresh, changesBefore;
@@ -55,11 +57,13 @@ async function syncFromServer() {
                 ['/api/auth/me', '/api/outages', '/api/active'].map(http.get));
             fresh = { user, sessionExpiry: user.expiresAt, outages, activeOutage, syncedAt: Date.now() };
             while (appState._saving || (!appState.isLoading && isInteracting())) await wait(200);
-        } while (localChanges !== changesBefore);
+        } while (session === sessionId && localChanges !== changesBefore);
+        if (session !== sessionId) { clearTimeout(slowNotice); return; }
         showData(fresh);
         saveSnapshot();
     } catch (error) {
-        if (error && error.status === 401) {
+        if (session !== sessionId) { clearTimeout(slowNotice); return; }
+        if (error && (error.status === 401 || error.status === 404)) { // sesión cerrada o cuenta borrada
             clearSession();
         } else {
             status = 'offline';
@@ -67,7 +71,7 @@ async function syncFromServer() {
         }
     }
     clearTimeout(slowNotice);
-    isSyncing = false;
+    syncingSession = null;
     authState.isLoading = false;
     appState.isLoading  = false;
     appState.syncStatus = status;
@@ -78,16 +82,23 @@ async function syncFromServer() {
 function setSyncStatus(status) { appState.syncStatus = status; render(); }
 
 function clearSession() {
+    sessionId++;
     clearSnapshot();
-    authState.currentUser   = null;
-    authState.sessionExpiry = null;
-    appState.outages        = [];
-    appState.activeOutage   = null;
+    clearPasswords();
+    Object.assign(authState, { currentUser: null, sessionExpiry: null, sessionExpiring: false, sessionExpired: false });
+    Object.assign(appState, {
+        outages: [], activeOutage: null, currentTab: 'dashboard', syncStatus: 'ok', syncedAt: null, _saving: false,
+        selectedMood: null, endNotes: '', manualNotes: '', showManualForm: false, editOutageId: null, editNotes: '', confirmDeleteId: null,
+    });
     appState._cacheVersion++;
-    communityState.data     = null;
-    communityState.neighbors = null;
-    profileState.isOpen     = false;
-    profileState.profileData = null;
+    Object.assign(communityState, { data: null, neighbors: null });
+    Object.assign(profileState, { isOpen: false, profileData: null, telegramToken: null, confirmDelete: false });
+}
+
+function clearPasswords() {
+    authState.loginForm    = { username: '', password: '' };
+    authState.registerForm = { username: '', password: '', city: '', zone: '' };
+    Object.assign(profileState, { currentPassword: '', newPassword: '' });
 }
 
 // La app guardada en el teléfono (sw.js) abre sin esperar a la red. Una versión nueva se descarga completa por
@@ -97,11 +108,13 @@ async function keepAppUpdated() {
     try {
         const registration = await navigator.serviceWorker.register('/sw.js');
         const activate = worker => worker && worker.postMessage('activate');
-        activate(registration.waiting);
-        registration.addEventListener('updatefound', () => {
-            const worker = registration.installing;
-            worker.addEventListener('statechange', () => { if (worker.state === 'installed') activate(worker); });
+        const activateWhenReady = worker => worker && worker.addEventListener('statechange', () => {
+            if (worker.state === 'installed') activate(worker);
         });
+        activate(registration.waiting);
+        activateWhenReady(registration.installing); // el navegador pudo empezar a descargarla antes
+        registration.addEventListener('updatefound', () => activateWhenReady(registration.installing));
+        await registration.update(); // el navegador puede tardar un día en mirar por su cuenta
     } catch (error) { console.error('Service worker no disponible', error); }
 }
 
@@ -197,6 +210,8 @@ async function authenticate(url, form) {
     const body     = await response.json();
     authState.isSubmitting = false;
     if (!response.ok) { authState.errorMessage = body.error; render(); return; }
+    sessionId++;
+    clearPasswords();
     authState.currentUser   = body.user;
     authState.sessionExpiry = body.expiresAt || null;
     await loadApplicationData();
@@ -217,6 +232,7 @@ async function logout() {
 // `apply` cambia appState (sin modificar los arreglos existentes); `send` hace la petición.
 async function saveChange({ apply, send, success, failure }) {
     if (appState._saving) return;
+    const session = sessionId;
     const before = { ...appState };
     appState._saving = true;
     localChanges++;
@@ -225,6 +241,7 @@ async function saveChange({ apply, send, success, failure }) {
     appState._cacheVersion++;
     render();
     const response = await send();
+    if (session !== sessionId) return; // se cerró la sesión mientras tanto
     appState._saving = false;
     if (response.ok) {
         saveSnapshot();
@@ -290,6 +307,19 @@ async function endOutage() {
         success: `Corte guardado: ${formatDuration(outage.duration_minutes)}`,
         failure: 'Error al guardar. Reintenta.',
     });
+}
+
+// "Se fue la luz" tocado por error: se descarta el corte abierto, sin guardar nada en el historial.
+async function cancelOutage() {
+    const { activeOutage } = appState;
+    if (!activeOutage) return;
+    await saveChange({
+        apply: () => { appState.activeOutage = null; appState.confirmCancelOutage = false; appState.startIsNow = true; syncClockFields(); },
+        send: () => http.delete(`/api/active?id=${encodeURIComponent(activeOutage.id)}`),
+        success: 'Corte descartado',
+        failure: 'No se pudo descartar. Reintenta.',
+    });
+    syncFromServer(); // si en otro teléfono o en el bot había un corte más nuevo, se muestra
 }
 
 async function recordFluctuation() {

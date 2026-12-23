@@ -29,6 +29,7 @@ var appState = {
     endTime:       getCurrentTime(),
     endIsNow:      true,
     endNotes:         '',
+    confirmCancelOutage: false,
     showManualForm:   false,
     manualDate:       getTodayDate(),
     manualStartTime:  '00:00',
