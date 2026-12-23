@@ -100,6 +100,23 @@ describe('próximas 12 horas', () => {
     const outages = Array.from({ length: 30 }, (_, i) => [corte(2 * i, 8, 360), corte(2 * i + 1, 19, 360)]).flat();
     const after = (list, last) => engine.getConsecutiveOutageStatus([...list, last], new Date(+new Date(last.end) + HOUR)).percent;
     expect(after(outages, corte(60, 8, 360))).toBeLessThan(20);
-    expect(after(outages, corte(61, 19, 360))).toBeGreaterThan(75);
+    expect(after(outages, corte(61, 19, 360))).toBeGreaterThan(60);
+  });
+
+  it('por la tarde no dice "probable" si la tarjeta de hoy dice "poco probable"', () => {
+    const outages = Array.from({ length: 90 }, (_, i) => (i % 5 === 4 ? [] : [corte(i, [8, 15, 10, 13, 18, 9, 14][i % 7], 360)])).flat();
+    const clashes = [];
+    let compared = 0;
+    for (let hour = 30 * 24; hour < 90 * 24; hour++) {
+      const now = at(0, hour);
+      if (hour % 24 < 12 || outages.some(o => new Date(o.start) <= now && new Date(o.end) > now)) continue;
+      const past = outages.filter(o => new Date(o.end) <= now);
+      const status = engine.getConsecutiveOutageStatus(past, now);
+      if (!status) continue;
+      compared += 1;
+      if (engine.getDayChance(past, now).level === 'baja' && engine.chanceLevel(status.percent / 100) === 'alta') clashes.push(hour);
+    }
+    expect(compared).toBeGreaterThan(300);
+    expect(clashes).toEqual([]);
   });
 });

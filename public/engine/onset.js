@@ -44,6 +44,13 @@
 
     const sum = values => values.reduce((total, value) => total + value, 0);
 
+    // Qué parte de los cortes empieza a cada hora (suman 1), o null sin historial suficiente.
+    function getOnsetShares(outages, now) {
+        const weights = onsetWeights(outages, new Date(now));
+        const total = weights ? sum(weights) : 0;
+        return total ? weights.map(weight => weight / total) : null;
+    }
+
     // De los cortes que empiezan desde `sinceHour`, qué parte empieza desde `fromHour`. Sin historial suficiente: 1.
     function onsetShareLeft(outages, now, fromHour, sinceHour = 0) {
         const weights = onsetWeights(outages, new Date(now));
@@ -80,5 +87,5 @@
         return { leaves, returns };
     }
 
-    return { getLikelyOnset, getDayPlan, onsetShareLeft };
+    return { getOnsetShares, getLikelyOnset, getDayPlan, onsetShareLeft };
 }));

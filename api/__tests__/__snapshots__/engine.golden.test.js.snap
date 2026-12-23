@@ -4918,7 +4918,7 @@ exports[`golden del motor — d-cruce-medianoche getConsecutiveOutageStatus 1`] 
   "hoursAhead": 12,
   "hoursElapsed": 9.8,
   "level": "bajo",
-  "percent": 6,
+  "percent": 11,
   "sampleSize": 12,
 }
 `;

@@ -60,8 +60,18 @@ function buildMoodGauge(moodData) {
     </svg>`;
 }
 
-function buildConsecutiveOutageCard(outages) {
-    const status = getConsecutiveOutageStatus(outages);
+// Lo que cambia con el reloj, pero no en cada cuadro del arrastre de una gráfica: se calcula cada 5 minutos,
+// al cambiar los registros y al irse o volver la luz.
+function everyFiveMinutes(name, now, compute) {
+    const { activeOutage } = appState;
+    const key = [appState._cachedVersion, Math.floor(now / 300000), activeOutage ? activeOutage.start : ''].join('|');
+    const cache = appState._timedCache = appState._timedCache || {};
+    if (!cache[name] || cache[name].key !== key) cache[name] = { key, value: compute() };
+    return cache[name].value;
+}
+
+function buildConsecutiveOutageCard(now) {
+    const status = everyFiveMinutes('next12', now, () => getConsecutiveOutageStatus(appState.outages, now));
     if (!status) return '';
     const color = { baja: 'var(--grn-t)', media: 'var(--amber2)', alta: 'var(--red-t)' }[chanceLevel(status.percent / 100)];
     return `<div class="card">
@@ -401,12 +411,7 @@ function buildQuickActions(minutesWithoutPower) {
 // Aviso suave, solo cuando los propios registros lo respaldan (mismo texto que el bot).
 function buildFluctuationNotice(now) {
     const { outages, activeOutage } = appState;
-    const key = [appState._cachedVersion, Math.floor(now / 300000), activeOutage ? activeOutage.start : ''].join('|'); // cada 5 min
-    if (appState._fluctuationKey !== key) {
-        appState._fluctuationNotice = getFluctuationNotice(outages, { now, activeOutage });
-        appState._fluctuationKey = key;
-    }
-    const notice = appState._fluctuationNotice;
+    const notice = everyFiveMinutes('fluctuation', now, () => getFluctuationNotice(outages, { now, activeOutage }));
     return notice ? `<div class="card card-ora"><h2 class="slabel" style="color:var(--ora-t)">${notice.title}</h2><div style="font-size:13px;color:var(--text2)">${notice.detail}</div></div>` : '';
 }
 
@@ -497,7 +502,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
             ${answers && answers.yesterday ? `<div class="hint forecast-tomorrow" style="margin-bottom:0">${yesterdayText(answers.yesterday)}</div>` : ''}
         </div>
         ${hourlyBars}
-        ${buildConsecutiveOutageCard(appState.outages)}
+        ${buildConsecutiveOutageCard(now)}
         <h2 class="slabel section-title">Tiempo sin luz</h2>
         <div class="sgrid">${statsGrid}</div>
         <div class="card card-ora">
