@@ -1,3 +1,7 @@
+// Valor para un onclick="f(${jsArg(x)})". escapeHtml no basta ahí: el navegador deshace el escape antes de
+// ejecutar, y un apóstrofo en una nota cortaría el código.
+const jsArg = value => escapeHtml(JSON.stringify(value));
+
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)

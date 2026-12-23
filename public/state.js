@@ -29,7 +29,6 @@ var appState = {
     endTime:       getCurrentTime(),
     endIsNow:      true,
     endNotes:         '',
-    confirmCancelOutage: false,
     openedHere:       null, // { id, at }: corte abierto en este teléfono y cuándo se tocó el botón
     showStartTime:    false, // los campos de fecha y hora se abren solo si fue a otra hora
     moodMissing:      false,
@@ -71,6 +70,7 @@ var profileState = {
     editZone:             '',
     isPublic:             true,
     currentPassword:      '',
+    linkPassword:         '',
     newPassword:          '',
     passwordError:        '',
     passwordUpdated:      false,

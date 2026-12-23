@@ -98,7 +98,7 @@ function clearSession() {
 function clearPasswords() {
     authState.loginForm    = { username: '', password: '' };
     authState.registerForm = { username: '', password: '', city: '', zone: '' };
-    Object.assign(profileState, { currentPassword: '', newPassword: '' });
+    Object.assign(profileState, { currentPassword: '', newPassword: '', linkPassword: '' });
 }
 
 // La app guardada en el teléfono (sw.js) abre sin esperar a la red. Una versión nueva se descarga completa por
@@ -290,7 +290,7 @@ async function startOutage() {
     if (isNaN(start)) { showToast('Fecha u hora inválida', 'warn'); return; }
     if (isFuture(start)) { showToast('Esa hora todavía no ha llegado. Revisa la fecha y la hora.', 'warn'); return; }
     const outage = { id: generateId(), start: start.toISOString() };
-    setTimeout(render, DISCARD_MS); // quita a tiempo la opción de descartar
+    setTimeout(render, DISCARD_MS + 100); // quita a tiempo la opción de descartar
     await saveChange({
         apply: () => { appState.activeOutage = outage; appState.openedHere = { id: outage.id, at: Date.now() }; appState.endIsNow = true; useCurrentStartTime(); },
         send: () => http.post('/api/active', outage),
@@ -350,9 +350,10 @@ function canDiscardOutage(now = Date.now()) {
 
 async function cancelOutage() {
     const { activeOutage } = appState;
-    if (!canDiscardOutage()) { appState.confirmCancelOutage = false; render(); return; }
+    if (!activeOutage) return;
+    if (!canDiscardOutage()) { showToast('Ya pasaron 30 segundos. Usa "Volvió la luz" y, si sobra, bórralo en Historial.', 'warn'); render(); return; }
     await saveChange({
-        apply: () => { appState.activeOutage = null; appState.confirmCancelOutage = false; appState.startIsNow = true; syncClockFields(); },
+        apply: () => { appState.activeOutage = null; appState.startIsNow = true; syncClockFields(); },
         send: () => http.delete(`/api/active?id=${encodeURIComponent(activeOutage.id)}`),
         success: 'Corte descartado',
         failure: 'No se pudo descartar. Reintenta.',
@@ -433,6 +434,7 @@ async function openProfile() {
     profileState.telegramTokenExpiry  = null;
     profileState.telegramTokenLoading = false;
     profileState.currentPassword      = '';
+    profileState.linkPassword         = '';
     profileState.newPassword          = '';
     render();
     profileState.profileData = null;
@@ -499,12 +501,13 @@ async function deleteAccount() {
 }
 
 async function generateTelegramToken() {
+    if (!profileState.linkPassword) { showToast('Escribe tu contraseña para vincular Telegram.', 'warn'); return; }
     profileState.telegramTokenLoading = true;
     profileState.telegramToken = '';
     profileState.telegramError = '';
     render();
     try {
-        const response = await http.post('/api/auth/telegram-token', {});
+        const response = await http.post('/api/auth/telegram-token', { password: profileState.linkPassword });
         profileState.telegramTokenLoading = false;
         if (!response.ok) {
             const body = await response.json();
@@ -514,6 +517,7 @@ async function generateTelegramToken() {
         }
         const body = await response.json();
         profileState.telegramToken = body.token;
+        profileState.linkPassword = '';
         profileState.telegramTokenExpiry = new Date(body.expiresAt);
         profileState.telegramError = '';
     } catch {
@@ -603,7 +607,6 @@ function setCurrentTab(tab) {
     appState.confirmDeleteId = null;
     appState.historyPage     = 1;
     appState.moodMissing     = false;
-    appState.confirmCancelOutage = false;
     useCurrentStartTime();
     if (tab === 'history' && appState.historyView === 'neighbors') refreshNeighbors();
     if (tab === 'community' && !communityState.data && !communityState.isLoading) refreshCommunity();

@@ -22,6 +22,16 @@ describe('panel', () => {
     expect(Math.abs(Date.now() - new Date(requests[0].body.start))).toBeLessThan(5000);
   });
 
+  it('los botones van entre el pronóstico y la gráfica, con y sin luz', () => {
+    [null, { id: 'a', start: new Date(Date.now() - HOUR).toISOString() }].forEach(active => {
+      const page = panel(active);
+      const at = text => page.html().indexOf(text);
+      const button = at(active ? 'Volvió la luz' : 'startOutageNow()');
+      expect(at('forecast-tomorrow')).toBeLessThan(button);
+      expect(button).toBeLessThan(at('Tiempo sin luz'));
+    });
+  });
+
   it('con un corte abierto ofrece "Volvió la luz" y no abrir otro', () => {
     const { html } = panel({ id: 'a', start: new Date(Date.now() - HOUR).toISOString() });
     expect(html()).toMatch(/Volvió la luz/);
@@ -57,14 +67,12 @@ describe('registrar', () => {
     page.app.setCurrentTab('log');
   };
 
-  it('un corte recién abierto por error se descarta, tras confirmar, y solo ese', async () => {
+  it('un corte recién abierto por error se descarta de un toque, y solo ese', async () => {
     const page = loadApp();
     const { app, state, html, requests } = page;
     openedMinutesAgo(page, 0.2);
     expect(html()).toMatch(/¿Lo tocaste por error\?/);
-    state.confirmCancelOutage = true;
-    app.render();
-    expect(html()).toMatch(/No quedará en tu historial/);
+    expect(html()).toMatch(/onclick="cancelOutage\(\)"/);
     const pending = app.cancelOutage();
     expect(requests[0]).toMatchObject({ method: 'DELETE', url: '/api/active?id=a' });
     requests[0].ok();
@@ -79,7 +87,7 @@ describe('registrar', () => {
     app.setTimeout = (run, ms) => timers.push({ run, ms });
     app.startOutage();
     expect(html()).toMatch(/por error/);
-    const { run } = timers.find(t => t.ms === 30000);
+    const { run } = timers.find(t => t.ms >= 30000 && t.ms <= 30500);
     state.openedHere.at -= 30000;
     state.activeOutage.start = new Date(Date.now() - 60000).toISOString();
     run();
@@ -87,19 +95,18 @@ describe('registrar', () => {
     expect(html()).not.toMatch(/por error/);
   });
 
-  it('pasados 30 segundos no se puede descartar: ni se ve ni funciona con la confirmación ya abierta', async () => {
+  it('pasados 30 segundos no se puede descartar: ni se ve, y si se toca justo al final lo dice', async () => {
     const page = loadApp();
     openedMinutesAgo(page, 0.6);
-    page.state.confirmCancelOutage = true;
     ['log', 'dashboard'].forEach(tab => {
       page.app.setCurrentTab(tab);
-      page.state.confirmCancelOutage = true;
       page.app.render();
       expect(page.html()).not.toMatch(/por error|descartar/i);
     });
     await page.app.cancelOutage();
     expect(page.requests).toHaveLength(0);
     expect(page.state.activeOutage).not.toBeNull();
+    expect(lastToast(page.toasts).message || lastToast(page.toasts)).toMatch(/Ya pasaron 30 segundos/);
   });
 
   it('si se abrió ahora con una hora anterior, los 30 segundos cuentan desde el toque', () => {
@@ -190,6 +197,23 @@ describe('apagones de varios días', () => {
     app.updateAppState('manualDate', '2026-03-06');
     expect(state.manualEndDate).toBe('2026-03-09');
   });
+});
+
+describe('textos escritos por el usuario', () => {
+  const decode = text => text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+  it.each(["se fue pa' rato", "');robar();//", '"><img src=x onerror=robar()>', '</button><script>robar()</script>', '\\'])(
+    'una nota con %s no se ejecuta ni rompe los botones', notes => {
+      const { app, state, html } = loadApp();
+      const outage = { id: 'a', type: 'corte', start: '2026-12-01T10:00:00.000Z', end: '2026-12-01T12:00:00.000Z', duration_minutes: 120, mood: 3, notes };
+      state.outages = [outage];
+      app.setCurrentTab('history');
+      expect(html()).not.toMatch(/<img|<script/);
+      const code = decode(html().match(/aria-label="Editar" onclick="([^"]*)"/)[1]);
+      const edited = [];
+      new Function('startEditOutage', 'robar', code)(o => edited.push(o), () => { throw new Error('se ejecutó'); });
+      expect(edited).toEqual([outage]);
+    });
 });
 
 describe('historial', () => {

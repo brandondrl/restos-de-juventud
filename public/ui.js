@@ -166,6 +166,8 @@ function buildTelegramSection() {
         </div>`;
     }
     return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
+        <div class="field"><label>Tu contraseña, para vincular Telegram</label>
+            <input aria-label="Contraseña para vincular Telegram" type="password" autocomplete="current-password" value="${escapeHtml(profileState.linkPassword)}" oninput="profileState.linkPassword = this.value"></div>
         <button class="bsm" onclick="generateTelegramToken()" ${telegramTokenLoading ? 'disabled' : ''}>
             <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg>
             ${telegramTokenLoading ? 'Generando…' : 'Vincular Telegram'}
@@ -391,7 +393,7 @@ function renderApp() {
         ${profileOverlay}`;
 }
 
-// Lo más usado, a un toque y arriba del todo.
+// Lo más usado, a un toque y a media pantalla, donde llega el pulgar.
 function buildQuickActions(minutesWithoutPower) {
     const { activeOutage, _saving } = appState;
     if (activeOutage) {
@@ -505,7 +507,6 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
             <div style="font-size:12px;color:${tmLevelColor}">Hora de más riesgo: ${padZero(tomorrowForecast.peakHour)}:00 (${tomorrowForecast.peakPercent}%, riesgo ${tomorrowForecast.peakLevel})</div>`;
     }
     return `
-        ${buildQuickActions(minutesWithoutPower)}
         <div class="forecast-card">
             <h2 class="slabel">Hoy, ${dayName}</h2>
             ${forecastContent}
@@ -514,6 +515,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
                 ${tomorrowContent}
             </div>
         </div>
+        ${buildQuickActions(minutesWithoutPower)}
         ${hourlyBars}
         ${buildConsecutiveOutageCard(appState.outages)}
         <h2 class="slabel section-title">Tiempo sin luz</h2>
@@ -596,17 +598,10 @@ function buildStartCard() {
     </div>`;
 }
 
-// Solo aparece durante los primeros 30 segundos (canDiscardOutage) y pide confirmación.
+// Un solo toque, y solo durante los primeros 30 segundos (canDiscardOutage).
 function buildDiscardControls() {
     if (!canDiscardOutage()) return '';
-    if (!appState.confirmCancelOutage) {
-        return `<button class="blink" onclick="appState.confirmCancelOutage = true; render()">¿Lo tocaste por error? Descartar este corte</button>`;
-    }
-    return `<div class="confirm-row"><span>¿Descartar este corte? No quedará en tu historial.</span>
-        <div class="hactions">
-            <button class="byes" onclick="cancelOutage()" ${appState._saving ? 'disabled' : ''}>Sí, descartar</button>
-            <button class="bno" onclick="appState.confirmCancelOutage = false; render()">No</button>
-        </div></div>`;
+    return `<button class="blink" onclick="cancelOutage()" ${appState._saving ? 'disabled' : ''}>¿Lo tocaste por error? Descartar este corte</button>`;
 }
 
 // Salida y regreso con su fecha, para cortes de minutos o de varios días. `form` es 'manual' o 'edit'.
@@ -759,7 +754,7 @@ function renderNeighborHistory(now) {
     const isMine = o => mine.some(own => overlapMinutes(own, o) > 5)
         || Boolean(appState.activeOutage && new Date(appState.activeOutage.start) < new Date(o.end));
     const action = o => `${o.same_circuit ? '<span class="tag tag-same">Se te va a la vez</span>' : ''}
-        ${isMine(o) ? '<span class="neighbor-done">✓ Ya lo tienes</span>' : `<button class="bnow" onclick="copyNeighborOutage('${escapeHtml(o.start)}', '${escapeHtml(o.end)}')">Anotar</button>`}`;
+        ${isMine(o) ? '<span class="neighbor-done">✓ Ya lo tienes</span>' : `<button class="bnow" onclick="copyNeighborOutage(${jsArg(o.start)}, ${jsArg(o.end)})">Anotar</button>`}`;
     const byDay = {};
     neighbors.outages.forEach(o => { const day = caracasDateStr(new Date(o.start)); (byDay[day] = byDay[day] || []).push(o); });
     const days = Array.from({ length: neighbors.days + 1 }, (_, i) => caracasDateStr(new Date(now - i * DAY_MS)));
@@ -890,12 +885,12 @@ function renderMyHistory(now) {
         const canEdit = !isFluctuation && !isActive && outage.end;
         const deleteControls = isPendingDelete
             ? `<div class="hactions" role="alert"><span class="confirm-text">¿Borrar?</span>
-                <button class="byes" onclick="deleteOutage('${escapeHtml(outage.id)}')" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Borrando…' : 'Sí'}</button>
+                <button class="byes" onclick="deleteOutage(${jsArg(outage.id)})" ${appState._saving ? 'disabled' : ''}>${appState._saving ? 'Borrando…' : 'Sí'}</button>
                 <button class="bno"  onclick="cancelDeleteRequest()">No</button>
               </div>`
             : `<div class="hactions">
-                ${canEdit ? `<button class="bicon" aria-label="Editar" onclick="startEditOutage(JSON.parse(decodeURIComponent('${encodeURIComponent(JSON.stringify(outage))}')))">${ICONS.pencil}</button>` : ''}
-                <button class="bicon" aria-label="Borrar" onclick="requestDeleteConfirmation('${escapeHtml(outage.id)}')">${ICONS.trash}</button>
+                ${canEdit ? `<button class="bicon" aria-label="Editar" onclick="startEditOutage(${jsArg(outage)})">${ICONS.pencil}</button>` : ''}
+                <button class="bicon" aria-label="Borrar" onclick="requestDeleteConfirmation(${jsArg(outage.id)})">${ICONS.trash}</button>
               </div>`;
 
         if (isEditing) {
