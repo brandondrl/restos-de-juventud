@@ -13,9 +13,9 @@ function getSecret() {
 function getUser(req) {
   try {
     const cookie = req.headers.cookie || '';
-    const match = cookie.match(/auth=([^;]+)/);
+    const match = cookie.match(/(?:^|;\s*)auth=([^;]+)/);
     if (!match) return null;
-    return jwt.verify(match[1], getSecret());
+    return jwt.verify(match[1], getSecret(), { algorithms: ['HS256'] });
   } catch {
     return null;
   }
@@ -44,7 +44,7 @@ function getUserFromBearer(req) {
   try {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) return null;
-    return jwt.verify(header.slice(7), getSecret());
+    return jwt.verify(header.slice(7), getSecret(), { algorithms: ['HS256'] });
   } catch {
     return null;
   }

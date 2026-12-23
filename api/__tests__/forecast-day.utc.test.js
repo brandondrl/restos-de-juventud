@@ -10,11 +10,7 @@ require('${ROOT}/public/timezone.js');
 const engine = require('${ROOT}/public/prediction.js');
 const { buildRiskCurveProps, tomorrowDayOfWeek, resolveForecastDay } = require('${ROOT}/public/chart-data.js');
 const fs = require('fs');
-let source = fs.readFileSync('${ROOT}/bot/worker.js', 'utf8');
-source = source.slice(0, source.indexOf('export default {'));
-const bot = {};
-new Function('sandbox', source + '\\nsandbox.buildTomorrowRiskMessage = buildTomorrowRiskMessage;'
-  + '\\nsandbox.calculateDayRisk = calculateDayRisk;')(bot);
+const bot = require('${ROOT}/bot/src/risk.js');
 
 const heatmap = {};
 for (let day = 0; day < 7; day++) {
@@ -38,11 +34,10 @@ for (const name of ['b-seis-semanas', 'c-cambio-patron', 'd-cruce-medianoche', '
     const at = new Date(new Date(fixture.now).getTime() + k * 86400000);
     const hm = engine.buildHeatmap(fixture.outages, at);
     const web = engine.buildForecastForDay(hm, fixture.outages, tomorrowDayOfWeek(at));
-    const b = bot.calculateDayRisk(fixture.outages, new Date(at.getTime() - 4 * 3600000 + 86400000), at);
     parity.push({
       name, k,
-      web: web.riskyHours.map(p => [p.hour, engine.adjustedProbability(p.probability, p.confidence)]),
-      bot: b ? b.risky.map(p => [p.h, p.prob]) : [],
+      web: web.riskyHours.length ? [engine.describeHourRanges(web.ranges), web.peakHour, web.peakPercent] : null,
+      bot: bot.buildTomorrowRiskMessage(fixture.outages, at),
     });
   }
 }
@@ -82,13 +77,14 @@ test('preselección usa la hora VET: 21:00 sin riesgo restante → mañana; 19:5
   expect(result.preselectEarly).toBe('today');
 });
 
-test('paridad web == bot para mañana en UTC real (fixtures b, c, d, e × 7 días)', () => {
+test('el bot muestra los números de la web en UTC real (fixtures b, c, d, e × 7 días)', () => {
   expect(result.parity).toHaveLength(28);
-  expect(result.parity.some(r => r.web.length > 0)).toBe(true);
-  result.parity.forEach(r => {
-    const label = `${r.name} +${r.k}`;
-    expect({ label, hours: r.bot.map(p => p[0]) }).toEqual({ label, hours: r.web.map(p => p[0]) });
-    r.web.forEach((p, i) => expect(r.bot[i][1]).toBeCloseTo(p[1], 9));
+  expect(result.parity.some(r => r.web)).toBe(true);
+  result.parity.forEach(({ web, bot }) => {
+    if (!web) { expect(bot).toMatch(/Sin riesgo/); return; }
+    const [ranges, hour, percent] = web;
+    expect(bot).toContain(`Riesgo: *${ranges}*`);
+    expect(bot).toContain(`*${String(hour).padStart(2, '0')}:00* — ${percent}%`);
   });
 });
 

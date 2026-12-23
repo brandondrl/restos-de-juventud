@@ -1,7 +1,7 @@
 require('../../public/timezone.js');
 const {
   buildHeatmap, adjustedProbability, getConsecutiveOutageStatus,
-  computeRecoveryGaps, getOnsetHint, computeMarginOfError, RISK_THRESHOLD,
+  computeRecoveryGaps, getOnsetHint, computeMarginOfError, RISK_THRESHOLD, RISK_THRESHOLDS, ENGINE_MODE,
 } = require('../../public/prediction.js');
 
 function outage(start, end) {
@@ -137,7 +137,8 @@ describe('computeMarginOfError', () => {
 });
 
 describe('RISK_THRESHOLD', () => {
-  it('is 0.13 as calibrated against real data', () => {
-    expect(RISK_THRESHOLD).toBe(0.13);
+  it('cada modelo usa el umbral calibrado con datos reales', () => {
+    expect(RISK_THRESHOLDS).toEqual({ decay: 0.12, fixed84: 0.13 });
+    expect(RISK_THRESHOLD).toBe(RISK_THRESHOLDS[ENGINE_MODE]);
   });
 });

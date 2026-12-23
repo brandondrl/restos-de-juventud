@@ -1,0 +1,91 @@
+// Tarea cada 5 min: recordatorios de cortes abiertos y, al empezar cada hora, avisos de riesgo.
+const { getJson, internalHeaders, request } = require('./api.js');
+const { REMINDERS } = require('./messages.js');
+const { send } = require('./telegram.js');
+const { loadSession } = require('./session.js');
+const { buildDueAlert, caracasGetHours, engine } = require('./risk.js');
+const { caracasDateStr } = require('../../public/timezone.js');
+
+const REMINDER_TTL_SECONDS = 7 * 86400;
+const ALERT_TTL_SECONDS = 86400;
+const FIRST_ALERT_HOUR = 5;
+const RENEW_BUTTON = [[{ text: '🔄 Renovar sesión', callback_data: '/renovar' }]];
+
+// Un usuario con error no debe dejar sin avisos a los demás.
+async function forEachSafely(items, task) {
+  for (const item of items) {
+    try {
+      await task(item);
+    } catch (error) {
+      console.error(JSON.stringify({ level: 'error', message: 'cron.user_failed', error: error.message }));
+    }
+  }
+}
+
+async function readSentReminders(env, key, outageId) {
+  try {
+    const stored = JSON.parse(await env.KV.get(key));
+    return stored && stored.outageId === outageId ? stored.sent : [];
+  } catch {
+    return [];
+  }
+}
+
+async function remindActiveOutage(env, { telegram_chat_id: chatId, start_time: start, outage_id: outageId }, now) {
+  const elapsed = (now - new Date(start)) / 60000;
+  if (elapsed < REMINDERS[0].minutes) return;
+  const key = `reminded:${chatId}`;
+  const sent = await readSentReminders(env, key, outageId);
+  const due = REMINDERS.find(r => elapsed >= r.minutes && !sent.includes(r.minutes));
+  if (!due) return;
+  const message = due.messages[Math.floor(Math.random() * due.messages.length)];
+  await send(env, chatId, message(engine.formatDuration(elapsed)));
+  await env.KV.put(key, JSON.stringify({ outageId, sent: [...sent, due.minutes] }), { expirationTtl: REMINDER_TTL_SECONDS });
+}
+
+async function warnExpiringSession(env, chatId) {
+  const key = `renew_notified:${chatId}`;
+  if (await env.KV.get(key)) return;
+  await send(env, chatId, `🔑 Tu sesión expira en menos de 24h. Usa el botón para renovarla automáticamente.`, RENEW_BUTTON);
+  await env.KV.put(key, '1', { expirationTtl: 86400 });
+}
+
+async function sendPush(env, subscription, { title, body }) {
+  if (!subscription) return;
+  try {
+    await request('/api/push', {
+      method: 'POST', headers: internalHeaders(env), body: { subscription: JSON.parse(subscription), title, body },
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ level: 'warn', message: 'cron.push_failed', error: error.message }));
+  }
+}
+
+async function alertUser(env, { telegram_chat_id: chatId, push_subscription: subscription }, now) {
+  const { token, expiring } = await loadSession(env, chatId);
+  if (expiring) await warnExpiringSession(env, chatId);
+  if (!token) return;
+
+  const outages = await getJson('/api/outages', { token });
+  const alert = outages && buildDueAlert(outages, now);
+  if (!alert) return;
+  const key = `notif:${chatId}:${caracasDateStr(now)}:${alert.kind}`;
+  if (await env.KV.get(key)) return;
+  const active = await request('/api/active', { token });
+  if (!active.ok || await active.json()) return; // sin luz, o no se sabe
+
+  await send(env, chatId, alert.telegram);
+  await sendPush(env, subscription, alert);
+  await env.KV.put(key, '1', { expirationTtl: ALERT_TTL_SECONDS });
+}
+
+async function handleCron(env, now = new Date()) {
+  const internal = { headers: internalHeaders(env) };
+  await forEachSafely(await getJson('/api/active-sessions', internal) || [], row => remindActiveOutage(env, row, now));
+
+  // Los avisos solo salen al empezar la hora: antes se descargaba el historial de todos cada 5 min.
+  if (now.getUTCMinutes() >= 5 || caracasGetHours(now) < FIRST_ALERT_HOUR) return;
+  await forEachSafely(await getJson('/api/telegram-users', internal) || [], user => alertUser(env, user, now));
+}
+
+module.exports = { handleCron };

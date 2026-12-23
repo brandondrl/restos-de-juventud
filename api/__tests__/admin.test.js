@@ -138,3 +138,13 @@ describe('POST admin-delete-account', () => {
     expect(res.json).toHaveBeenCalledWith({ ok: true, username: 'fulano' });
   });
 });
+
+it('el panel nunca interpreta como HTML lo que escribió un usuario', async () => {
+  const evil = '"><img src=x onerror=alert(1)>';
+  mockSql.mockResolvedValue([{ id: evil, username: evil, city: evil, zone: evil, created_at: '2026-01-01', telegram_chat_id: null, outage_count: 1, fluc_count: 0, total_mins: 10, last_activity: null }]);
+  const res = mockRes();
+  await handler({ method: 'GET', headers: {} }, res);
+  expect(res.send.mock.calls[0][0]).not.toContain('<img');
+  expect(res.send.mock.calls[0][0]).toContain('&lt;img');
+  mockSql.mockReset();
+});

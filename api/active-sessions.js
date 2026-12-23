@@ -1,16 +1,9 @@
 const { getSql } = require('./_db');
 const { forbidden } = require('./_http');
-const config = require('./_config');
+const { isInternalRequest } = require('./_security');
 
 module.exports = async (req, res) => {
-  if (!config.ADMIN_SECRET) {
-    console.error('[Config] ADMIN_SECRET no configurado');
-    return res.status(500).json({ error: 'Error de configuración del servidor. Contacta con el administrador.' });
-  }
-
-  if (req.headers['x-internal-secret'] !== config.ADMIN_SECRET) {
-    return forbidden(res);
-  }
+  if (!isInternalRequest(req)) return forbidden(res);
 
   const sql = getSql();
   const rows = await sql`

@@ -52,8 +52,15 @@ describe('POST subscription (usuario autenticado)', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
+  it.each(['http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com.evil.com/x', 'no-es-url'])(
+    'rechaza un endpoint que no es de un servicio de push (SSRF): %s', async (endpoint) => {
+      const res = mockRes();
+      await handler({ method: 'POST', headers: {}, body: { subscription: { endpoint } } }, res);
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
   it('saves the subscription on a valid POST', async () => {
-    const req = { method: 'POST', headers: {}, body: { subscription: { endpoint: 'https://fcm.example/x' } } };
+    const req = { method: 'POST', headers: {}, body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/x' } } };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith({ ok: true });
@@ -112,6 +119,17 @@ describe('POST envío interno (x-internal-secret)', () => {
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(410);
+  });
+});
+
+describe('sin ADMIN_SECRET configurado', () => {
+  it('falla cerrado: una petición sin cabecera no cuenta como interna', async () => {
+    delete process.env.ADMIN_SECRET;
+    __setMockUser(null);
+    const res = mockRes();
+    await handler({ method: 'POST', headers: {}, body: { subscription: { endpoint: 'x' }, title: 't' } }, res);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
   });
 });
 

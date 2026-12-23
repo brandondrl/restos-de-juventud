@@ -1,7 +1,7 @@
 const { getSql } = require('./_db');
 const { requireAuth, clearCookie } = require('./_auth');
 const { methodNotAllowed, log } = require('./_http');
-const config = require('./_config');
+const { isBotConfigured, callBot } = require('./_bot');
 
 module.exports = async (req, res) => {
   if (req.method !== 'DELETE') return methodNotAllowed(res);
@@ -15,13 +15,9 @@ module.exports = async (req, res) => {
   await sql`DELETE FROM outages WHERE user_id = ${user.id}`;
   await sql`DELETE FROM users WHERE id = ${user.id}`;
 
-  if (row?.telegram_chat_id && config.BOT_URL && config.WEBHOOK_SECRET) {
+  if (row?.telegram_chat_id && isBotConfigured()) {
     try {
-      await fetch(`${config.BOT_URL}/invalidate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-internal-secret': config.WEBHOOK_SECRET },
-        body: JSON.stringify({ chat_id: row.telegram_chat_id }),
-      });
+      await callBot('/invalidate', { chat_id: row.telegram_chat_id });
     } catch (err) {
       log('warn', 'account.invalidate_bot_failed', { userId: user.id, error: err.message });
     }

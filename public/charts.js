@@ -3,7 +3,7 @@
 
 const CHART_LAYOUT = {
     width: 300, // ≈ ancho útil de la tarjeta a 360 px
-    font: 11,
+    font: 14,
     line: { height: 170, left: 30, right: 8, top: 22, bottom: 20 },
     bar:  { height: 160, left: 30, right: 4, top: 18, bottom: 20 },
     grid: { left: 30, right: 2, top: 16, rowH: 16, gap: 2, legend: 34 },

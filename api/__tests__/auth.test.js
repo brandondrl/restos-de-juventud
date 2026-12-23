@@ -211,9 +211,40 @@ describe('telegram-token', () => {
     expect(res.status).toHaveBeenCalledWith(405);
   });
 
+  it.each([[undefined, true], ['otra', false]])('sin la contraseña de la cuenta (%s) no da el código', async (password, valid) => {
+    jest.spyOn(bcrypt, 'compare').mockResolvedValue(valid);
+    __setMockUser({ id: 'sin-clave', username: 'test' });
+    mockSql.mockResolvedValue([{ password_hash: 'hash' }]);
+    const res = mockRes();
+    await handler({ method: 'POST', query: { action: 'telegram-token' }, body: { password }, headers: {} }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockSql.mock.calls.some(([parts]) => /UPDATE/.test(parts.join('')))).toBe(false);
+    bcrypt.compare.mockRestore();
+    mockSql.mockReset();
+    mockSql.mockResolvedValue([]);
+  });
+
+  it('no deja probar contraseñas sin límite', async () => {
+    jest.spyOn(bcrypt, 'compare').mockResolvedValue(false);
+    __setMockUser({ id: 'fuerza-bruta', username: 'test' });
+    const statuses = [];
+    for (let i = 0; i < 11; i++) {
+      mockSql.mockResolvedValueOnce([{ password_hash: 'hash' }]);
+      const res = mockRes();
+      await handler({ method: 'POST', query: { action: 'telegram-token' }, body: { password: `x${i}` }, headers: {} }, res);
+      statuses.push(res.status.mock.calls[0][0]);
+    }
+    expect(statuses).toEqual([...Array(10).fill(400), 429]);
+    bcrypt.compare.mockRestore();
+    mockSql.mockReset();
+    mockSql.mockResolvedValue([]);
+  });
+
   it('returns token and expiry on success', async () => {
+    jest.spyOn(bcrypt, 'compare').mockResolvedValueOnce(true);
+    mockSql.mockResolvedValueOnce([{ password_hash: 'hash' }]);
     __setMockUser({ id: '1', username: 'test' });
-    const req = { method: 'POST', query: { action: 'telegram-token' }, body: {}, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-token' }, body: { password: 'clave1' }, headers: {} };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith(
@@ -223,15 +254,25 @@ describe('telegram-token', () => {
 });
 
 describe('telegram-verify', () => {
+  const BOT = { 'x-internal-secret': 'test-admin-secret' };
+
+  it.each([[{}], [{ 'x-internal-secret': 'otro' }]])('solo el bot puede canjear códigos (%j → 403)', async (headers) => {
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers };
+    const res = mockRes();
+    await handler(req, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
   it('returns 400 if token missing', async () => {
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { chat_id: '123' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { chat_id: '123' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
   it('returns 400 if token is not string', async () => {
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 123, chat_id: '456' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 123, chat_id: '456' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
@@ -239,15 +280,60 @@ describe('telegram-verify', () => {
 
   it('returns 401 if token invalid or expired', async () => {
     mockSql.mockResolvedValueOnce([]);
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'BADTKN', chat_id: '123' }, headers: {} };
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'BADTKN', chat_id: '123' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(401);
   });
 
+  const linkFrom = async previousChat => {
+    config.BOT_URL = 'https://bot.example';
+    config.WEBHOOK_SECRET = 'webhook-secret';
+    mockSql.mockResolvedValueOnce([{ id: '1', telegram_chat_id: previousChat }]).mockResolvedValueOnce([{ ...baseUser }]);
+    const res = mockRes();
+    await handler({ method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers: BOT }, res);
+    return res;
+  };
+
+  it('al vincular otro Telegram, el anterior pierde la sesión', async () => {
+    const res = await linkFrom('999');
+    expect(global.fetch).toHaveBeenCalledWith('https://bot.example/invalidate', expect.objectContaining({ body: JSON.stringify({ chat_id: '999' }) }));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
+  });
+
+  it('si no se pudo cerrar la sesión del anterior, no se vincula el nuevo', async () => {
+    global.fetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    const res = await linkFrom('999');
+    expect(res.status).toHaveBeenCalledWith(502);
+    expect(mockSql).toHaveBeenCalledTimes(1); // solo la lectura
+    mockSql.mockReset();
+    mockSql.mockResolvedValue([]);
+  });
+
+  it('volver a vincular el mismo Telegram no cierra nada, y ese chat deja de estar en otras cuentas', async () => {
+    await linkFrom('123');
+    expect(global.fetch).not.toHaveBeenCalled();
+    const [parts, ...values] = mockSql.mock.calls[2];
+    expect(parts.join('?')).toMatch(/SET telegram_chat_id = NULL.*WHERE telegram_chat_id = \? AND id <> \?/s);
+    expect(values).toEqual(['123', '1']);
+  });
+
+  it('un mismo chat no puede probar códigos sin límite', async () => {
+    const statuses = [];
+    for (let i = 0; i < 11; i++) {
+      const res = mockRes();
+      mockSql.mockResolvedValueOnce([]);
+      await handler({ method: 'POST', query: { action: 'telegram-verify' }, body: { token: `MAL${i}`, chat_id: 'insistente' }, headers: BOT }, res);
+      statuses.push(res.status.mock.calls[0][0]);
+    }
+    expect(statuses).toEqual([...Array(10).fill(401), 429]);
+    mockSql.mockReset();
+    mockSql.mockResolvedValue([]);
+  });
+
   it('returns ok on valid token', async () => {
-    mockSql.mockResolvedValueOnce([{ ...baseUser }]);
-    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers: {} };
+    mockSql.mockResolvedValueOnce([{ id: '1', telegram_chat_id: null }]).mockResolvedValueOnce([{ ...baseUser }]);
+    const req = { method: 'POST', query: { action: 'telegram-verify' }, body: { token: 'ABC123', chat_id: '123' }, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
@@ -290,6 +376,19 @@ describe('telegram-unlink', () => {
     expect(res.json).toHaveBeenCalledWith({ ok: true });
   });
 
+  it.each([['responde error', () => Promise.resolve({ ok: false, status: 500 })], ['no responde', () => Promise.reject(new Error('red'))]])(
+    'si el bot %s, avisa y conserva el vínculo', async (_, reply) => {
+      config.BOT_URL = 'https://bot.example';
+      config.WEBHOOK_SECRET = 'webhook-secret';
+      global.fetch.mockImplementationOnce(reply);
+      mockSql.mockResolvedValueOnce([{ telegram_chat_id: '999' }]);
+      __setMockUser({ id: '1', username: 'test' });
+      const res = mockRes();
+      await handler({ method: 'POST', query: { action: 'telegram-unlink' }, body: {}, headers: {} }, res);
+      expect(res.status).toHaveBeenCalledWith(502);
+      expect(mockSql).toHaveBeenCalledTimes(1); // solo la lectura
+    });
+
   it('skips bot invalidation when bot is not configured', async () => {
     mockSql.mockResolvedValueOnce([{ telegram_chat_id: '999' }]);
     __setMockUser({ id: '1', username: 'test' });
@@ -301,28 +400,14 @@ describe('telegram-unlink', () => {
   });
 });
 
-describe('telegram-link', () => {
-  it('returns 401 if not authenticated', async () => {
-    const req = { method: 'POST', query: { action: 'telegram-link' }, body: { chat_id: '123' }, headers: {} };
-    const res = mockRes();
-    await handler(req, res);
-    expect(res.status).toHaveBeenCalledWith(401);
-  });
-
-  it('returns 400 if chat_id missing', async () => {
-    __setMockUser({ id: '1', username: 'test' });
-    const req = { method: 'POST', query: { action: 'telegram-link' }, body: {}, headers: {} };
-    const res = mockRes();
-    await handler(req, res);
-    expect(res.status).toHaveBeenCalledWith(400);
-  });
-
-  it('returns ok when authenticated', async () => {
+describe('telegram-link (retirado)', () => {
+  it('ya no permite asociar un chat_id arbitrario', async () => {
     __setMockUser({ id: '1', username: 'test' });
     const req = { method: 'POST', query: { action: 'telegram-link' }, body: { chat_id: '123' }, headers: {} };
     const res = mockRes();
     await handler(req, res);
-    expect(res.json).toHaveBeenCalledWith({ ok: true });
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(mockSql).not.toHaveBeenCalled();
   });
 });
 
@@ -382,7 +467,7 @@ describe('admin-reset-password', () => {
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith({
       ok: true,
-      resetUrl: expect.stringMatching(/^https:\/\/test\.vercel\.app\?reset=[A-Z2-9]{8}&user=fulano$/),
+      resetUrl: expect.stringMatching(/^https:\/\/test\.vercel\.app\?reset=[A-Z2-9]{12}&user=fulano$/),
       sentViaTelegram: false,
       username: 'fulano',
     });
@@ -482,9 +567,11 @@ describe('unknown action', () => {
 
 describe('logout', () => {
   it('clears cookie and returns ok', async () => {
-    const req = { method: 'GET', query: { action: 'logout' }, body: {}, headers: {} };
     const res = mockRes();
-    await handler(req, res);
+    await handler({ method: 'GET', query: { action: 'logout' }, body: {}, headers: {} }, res);
+    expect(res.status).toHaveBeenCalledWith(405); // un enlace ajeno no puede cerrar la sesión
+    expect(res.setHeader).not.toHaveBeenCalled();
+    await handler({ method: 'POST', query: { action: 'logout' }, body: {}, headers: {} }, res);
     expect(res.json).toHaveBeenCalledWith({ ok: true });
     expect(res.setHeader).toHaveBeenCalledWith('Set-Cookie', 'auth=; HttpOnly; Path=/; Max-Age=0');
   });
@@ -541,8 +628,18 @@ describe('city and zone validation', () => {
 });
 
 describe('reset-token', () => {
+  const BOT = { 'x-internal-secret': 'test-admin-secret' };
+
+  it('una sesión web no puede pedir el código sin pasar por el bot', async () => {
+    __setMockUser({ id: '1', username: 'test' });
+    const res = mockRes();
+    await handler({ method: 'POST', query: { action: 'reset-token' }, body: {}, headers: {} }, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
   it('returns 401 if not authenticated', async () => {
-    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: {} };
+    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(401);
@@ -550,7 +647,7 @@ describe('reset-token', () => {
 
   it('returns 405 if not POST', async () => {
     __setMockUser({ id: '1', username: 'test' });
-    const req = { method: 'GET', query: { action: 'reset-token' }, body: {}, headers: {} };
+    const req = { method: 'GET', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(405);
@@ -559,7 +656,7 @@ describe('reset-token', () => {
   it('returns a token on success', async () => {
     __setMockUser({ id: '1', username: 'test' });
     mockSql.mockResolvedValueOnce([]);
-    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: {} };
+    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith({ token: expect.any(String) });

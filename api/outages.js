@@ -1,6 +1,27 @@
 const { getSql, initDb } = require('./_db');
 const { requireAuth } = require('./_auth');
-const { badRequest, methodNotAllowed, forbidden } = require('./_http');
+const { badRequest, conflict, methodNotAllowed, forbidden } = require('./_http');
+const { toIso, validateOutage } = require('./_validation');
+const { CONFLICTS, findOpenOutage, findSavingConflict } = require('./_conflicts');
+
+const removeFromOpen = (sql, userId, id) => sql`DELETE FROM active_outage_v2 WHERE user_id = ${userId} AND outage_id = ${id}`;
+
+// Terminar el corte abierto. Si ya se terminó (o se descartó) en otro lado, no cambia nada: gana el primero.
+async function closeOutage(sql, res, userId, { id, start, end, mood, notes }, duration, existing) {
+  const open = await findOpenOutage(sql, userId);
+  if (existing || open?.outage_id !== id) {
+    if (existing) await removeFromOpen(sql, userId, id);
+    return conflict(res, CONFLICTS.alreadyClosed);
+  }
+  const saved = await sql`
+    INSERT INTO outages (id, user_id, start_time, end_time, duration_minutes, type, mood, notes)
+    VALUES (${id}, ${userId}, ${start}, ${end}, ${duration}, ${'corte'}, ${mood ?? null}, ${notes ?? null})
+    ON CONFLICT (id) DO NOTHING
+    RETURNING id
+  `;
+  await removeFromOpen(sql, userId, id);
+  return saved?.length ? res.json({ ok: true }) : conflict(res, CONFLICTS.alreadyClosed);
+}
 
 module.exports = async (req, res) => {
   const sql = getSql();
@@ -22,27 +43,29 @@ module.exports = async (req, res) => {
   }
 
   if (req.method === 'POST') {
-    const { id, start, end, duration_minutes, type, mood, notes } = req.body;
-    if (!id || !start) return badRequest(res, 'id y start requeridos');
-    if (typeof id !== 'string') return badRequest(res, 'id debe ser texto');
-    if (isNaN(Date.parse(start))) return badRequest(res, 'start debe ser una fecha válida');
-    if (end != null && isNaN(Date.parse(end))) return badRequest(res, 'end debe ser una fecha válida');
-    if (duration_minutes != null && (typeof duration_minutes !== 'number' || duration_minutes < 0)) return badRequest(res, 'duration_minutes debe ser un número válido');
-    if (type != null && !['corte', 'fluctuacion'].includes(type)) return badRequest(res, 'type debe ser corte o fluctuacion');
-    if (mood != null && (!Number.isInteger(mood) || mood < 1 || mood > 5)) return badRequest(res, 'mood debe ser un entero entre 1 y 5');
-    if (notes != null && (typeof notes !== 'string' || notes.length > 120)) return badRequest(res, 'notes no puede superar 120 caracteres');
-    const [existing] = await sql`SELECT user_id FROM outages WHERE id = ${id}`;
+    const error = validateOutage(req.body || {});
+    if (error) return badRequest(res, error);
+    const outage = { ...req.body, start: toIso(req.body.start), end: req.body.end == null ? null : toIso(req.body.end) };
+    const { id, start, end, type, mood, notes } = outage;
+    // La duración sale de las horas: así nunca se contradicen y el motor aprende de datos coherentes.
+    const duration = end != null ? (Date.parse(end) - Date.parse(start)) / 60000 : null;
+    const [existing] = await sql`SELECT user_id, start_time, end_time FROM outages WHERE id = ${id}`;
     if (existing && existing.user_id !== user.id) return forbidden(res, 'Este outage no te pertenece');
+    if (outage.closing === true && end != null) return closeOutage(sql, res, user.id, outage, duration, existing);
+    const reason = await findSavingConflict(sql, user.id, outage, existing);
+    if (reason) return conflict(res, reason);
     await sql`
       INSERT INTO outages (id, user_id, start_time, end_time, duration_minutes, type, mood, notes)
-      VALUES (${id}, ${user.id}, ${start}, ${end ?? null}, ${duration_minutes ?? null}, ${type ?? 'corte'}, ${mood ?? null}, ${notes ?? null})
+      VALUES (${id}, ${user.id}, ${start}, ${end ?? null}, ${duration}, ${type ?? 'corte'}, ${mood ?? null}, ${notes ?? null})
       ON CONFLICT (id) DO UPDATE
         SET start_time = EXCLUDED.start_time,
             end_time = EXCLUDED.end_time,
             duration_minutes = EXCLUDED.duration_minutes,
             mood = EXCLUDED.mood,
             notes = EXCLUDED.notes
+        WHERE outages.user_id = EXCLUDED.user_id
     `;
+    if (end != null) await removeFromOpen(sql, user.id, id); // versiones anteriores de la web y el bot, sin `closing`
     return res.json({ ok: true });
   }
 

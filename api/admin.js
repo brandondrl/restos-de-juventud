@@ -1,8 +1,12 @@
 const { getSql, initDb } = require('./_db');
 const { requireAuth } = require('./_auth');
-const config = require('./_config');
+const { isAdmin, ADMIN_USERNAME } = require('./_security');
+const { isBotConfigured, callBot } = require('./_bot');
 const { log } = require('./_http');
 const { getDaysAgoUTC } = require('./_timezone');
+
+const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => HTML_ENTITIES[char]);
 
 function fmtDuration(mins) {
   if (!mins || mins <= 0) return '—';
@@ -15,7 +19,7 @@ function fmtDuration(mins) {
 module.exports = async (req, res) => {
   const user = requireAuth(req, res);
   if (!user) return;
-  if (user.username !== 'brandon') return res.status(403).end();
+  if (!isAdmin(user)) return res.status(403).end();
 
   const sql = getSql();
   await initDb(sql);
@@ -27,18 +31,14 @@ module.exports = async (req, res) => {
         if (!userId) return res.status(400).json({ error: 'ID de usuario requerido' });
         const [target] = await sql`SELECT id, username, telegram_chat_id FROM users WHERE id = ${userId}`;
         if (!target) return res.status(404).json({ error: 'Usuario no encontrado' });
-        if (target.username === 'brandon') return res.status(403).json({ error: 'No puedes borrar tu propia cuenta' });
+        if (isAdmin(target)) return res.status(403).json({ error: 'No puedes borrar tu propia cuenta' });
         await sql`DELETE FROM active_outage_v2 WHERE user_id = ${userId}`;
         await sql`DELETE FROM outages WHERE user_id = ${userId}`;
         await sql`DELETE FROM users WHERE id = ${userId}`;
         log('info', 'admin.delete_account', { adminUsername: user.username, targetUserId: userId, targetUsername: target.username });
-        if (target.telegram_chat_id && config.BOT_URL && config.WEBHOOK_SECRET) {
+        if (target.telegram_chat_id && isBotConfigured()) {
           try {
-            await fetch(`${config.BOT_URL}/invalidate`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-internal-secret': config.WEBHOOK_SECRET },
-              body: JSON.stringify({ chat_id: target.telegram_chat_id }),
-            });
+            await callBot('/invalidate', { chat_id: target.telegram_chat_id });
           } catch (e) {
             log('warn', 'admin.delete_account_bot_fail', { error: e.message });
           }
@@ -90,8 +90,8 @@ module.exports = async (req, res) => {
     const city = [r.city?.trim(), r.zone?.trim()].filter(Boolean).join(' · ') || '—';
     const avg = r.outage_count > 0 ? fmtDuration(r.total_mins / r.outage_count) : '—';
     return `<tr>
-      <td class="col-user">@${r.username}</td>
-      <td class="col-city">${city}</td>
+      <td class="col-user">@${escapeHtml(r.username)}</td>
+      <td class="col-city">${escapeHtml(city)}</td>
       <td class="col-num">${r.outage_count}</td>
       <td class="col-num col-accent">${fmtDuration(r.total_mins)}</td>
       <td class="col-num">${avg}</td>
@@ -99,8 +99,8 @@ module.exports = async (req, res) => {
       <td class="col-date">${lastActivity}</td>
       <td class="col-date">${createdAt}</td>
       <td>${tgBadge}</td>
-      <td>${r.username !== 'brandon'
-        ? `<button class="btn-reset" data-userid="${r.id}" data-username="${r.username}">🔄 Reset pass</button><button class="btn-del" data-userid="${r.id}" data-username="${r.username}">🗑</button>`
+      <td>${r.username !== ADMIN_USERNAME
+        ? `<button class="btn-reset" data-userid="${escapeHtml(r.id)}" data-username="${escapeHtml(r.username)}">🔄 Reset pass</button><button class="btn-del" data-userid="${escapeHtml(r.id)}" data-username="${escapeHtml(r.username)}">🗑</button>`
         : '<span class="na">—</span>'}</td>
     </tr>`;
   }).join('');

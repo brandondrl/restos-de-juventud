@@ -28,7 +28,7 @@ function clearCookie(res) {
   res.setHeader('Set-Cookie', 'auth=; HttpOnly; Path=/; Max-Age=0');
 }
 
-function getUserFromBearer(req) {
+function getUserFromBearer(_req) {
   return mockUser ? { ...mockUser, exp: Math.floor(Date.now() / 1000) + 86400 * 90 } : null;
 }
 

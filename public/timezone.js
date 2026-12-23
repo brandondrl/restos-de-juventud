@@ -1,7 +1,19 @@
 var DEFAULT_TZ = 'America/Caracas';
+var CARACAS_OFFSET_MS = -4 * 3600000; // UTC−4 fijo (sin horario de verano desde 2016)
+
+// Caracas se calcula con aritmética: crear un Intl.DateTimeFormat por llamada costaba ~300 ms por render.
+function fixedOffsetComponents(date, offsetMs) {
+    var local = new Date(date.getTime() + offsetMs);
+    return {
+        year: local.getUTCFullYear(), month: local.getUTCMonth() + 1, day: local.getUTCDate(),
+        hour: local.getUTCHours(), minute: local.getUTCMinutes(), second: local.getUTCSeconds(),
+        dayOfWeek: local.getUTCDay(),
+    };
+}
 
 function tzComponents(date, tz) {
     tz = tz || DEFAULT_TZ;
+    if (tz === 'America/Caracas') return fixedOffsetComponents(date, CARACAS_OFFSET_MS);
     var fmt = new Intl.DateTimeFormat('en-CA', {
         timeZone: tz,
         year: 'numeric', month: '2-digit', day: '2-digit',
@@ -21,6 +33,7 @@ function tzComponents(date, tz) {
 
 function tzOffsetMs(date, tz) {
     tz = tz || DEFAULT_TZ;
+    if (tz === 'America/Caracas') return CARACAS_OFFSET_MS;
     try {
         var parts = new Intl.DateTimeFormat('en', {
             timeZone: tz,
@@ -115,6 +128,12 @@ function caracasDateStr(date) {
     return c.year + '-' + String(c.month).padStart(2, '0') + '-' + String(c.day).padStart(2, '0');
 }
 
+// Fecha y hora escritas por el usuario ('YYYY-MM-DD', 'HH:MM') → instante, siempre en hora de Caracas
+// (con new Date('...T..') dependía de la zona del teléfono).
+function parseCaracasDateTime(dateStr, timeStr) {
+    return new Date(dateStr + 'T' + timeStr + ':00-04:00');
+}
+
 function caracasTimeStr(date) {
     var c = caracasComponents(date);
     return String(c.hour).padStart(2, '0') + ':' + String(c.minute).padStart(2, '0');
@@ -130,6 +149,7 @@ if (typeof module !== 'undefined' && module.exports) {
         caracasComponents, caracasGetDay, caracasGetHours, caracasGetDate,
         caracasGetMonth, caracasGetFullYear, caracasGetMinutes,
         caracasNow, caracasToDateString, caracasDateStr, caracasTimeStr, caracasLocaleDateStr,
+        parseCaracasDateTime,
     };
 }
 
@@ -146,6 +166,7 @@ if (typeof global !== 'undefined' && typeof global.global !== 'undefined') {
     global.caracasToDateString = caracasToDateString;
     global.caracasDateStr = caracasDateStr;
     global.caracasTimeStr = caracasTimeStr;
+    global.parseCaracasDateTime = parseCaracasDateTime;
     global.caracasLocaleDateStr = caracasLocaleDateStr;
     global.getWeekStartUTC = getWeekStartUTC;
     global.getTodayStartUTC = getTodayStartUTC;

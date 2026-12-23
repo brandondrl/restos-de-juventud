@@ -26,9 +26,23 @@ function todayPredictions(heatmap, now) {
   }));
 }
 
+// Este golden congela el modelo anterior ('fixed84'): demuestra que refactorizar no cambió sus
+// resultados y que se puede volver a él. El modelo actual se congela en engine.integrity.test.js.
+const FIXED = { mode: 'fixed84' };
+
+// Campos añadidos después al pronóstico de hoy; el resto debe quedar idéntico.
+const DAY_FIELDS_ADDED_LATER = ['estimatedRange', 'ranges'];
+
+function existingDayFields(forecast) {
+  if (forecast.type !== 'risk') return forecast;
+  const copy = { ...forecast };
+  DAY_FIELDS_ADDED_LATER.forEach(field => { delete copy[field]; });
+  return copy;
+}
+
 // 2.2 añade estos campos a getTomorrowForecast. El snapshot congela solo los campos
 // existentes, que deben quedar idénticos (el .snap no se regenera).
-const TOMORROW_FIELDS_ADDED_IN_2_2 = ['estimatedMinutes', 'onsetHint', 'peakHits', 'peakObservations'];
+const TOMORROW_FIELDS_ADDED_IN_2_2 = ['estimatedMinutes', 'onsetHint', 'peakHits', 'peakObservations', 'estimatedRange'];
 
 function existingTomorrowFields(forecast) {
   if (!forecast) return forecast;
@@ -40,7 +54,7 @@ function existingTomorrowFields(forecast) {
 // Ejecuta las 5 funciones del motor con `now` y `activeOutage` explícitos.
 function computeAll(fixture) {
   const now = new Date(fixture.now);
-  const heatmap = engine.buildHeatmap(fixture.outages, now);
+  const heatmap = engine.buildHeatmap(fixture.outages, now, FIXED);
   const predictions = todayPredictions(heatmap, now);
   return {
     heatmap,
@@ -60,7 +74,7 @@ function computeAllLegacy(fixture) {
   jest.setSystemTime(now);
   global.window = { _activeOutage: fixture.activeOutage };
   try {
-    const heatmap = engine.buildHeatmap(fixture.outages);
+    const heatmap = engine.buildHeatmap(fixture.outages, undefined, FIXED);
     const predictions = todayPredictions(heatmap, now);
     return {
       heatmap,
@@ -84,7 +98,7 @@ describe.each(FIXTURE_FILES)('golden del motor — %s', (name) => {
   });
 
   it('getDayForecast', () => {
-    expect(result.dayForecast).toMatchSnapshot();
+    expect(existingDayFields(result.dayForecast)).toMatchSnapshot();
   });
 
   it('getTomorrowForecast', () => {
@@ -125,7 +139,7 @@ describe.each(FIXTURE_FILES)('golden del motor — %s', (name) => {
 describe('getDayForecast — corte activo explícito vs window._activeOutage', () => {
   const fixture = loadFixture('b-seis-semanas');
   const now = new Date(fixture.now);
-  const heatmap = engine.buildHeatmap(fixture.outages, now);
+  const heatmap = engine.buildHeatmap(fixture.outages, now, FIXED);
   const predictions = todayPredictions(heatmap, now);
   const active = { id: 'x', start: fixture.now, end: null, type: 'corte' };
 
@@ -161,13 +175,13 @@ describe('buildHeatmap — opciones nuevas', () => {
   const now = new Date(fixture.now);
 
   it('windowDays: 84 explícito es idéntico al valor por defecto', () => {
-    expect(engine.buildHeatmap(fixture.outages, now, { windowDays: 84 }))
-      .toEqual(engine.buildHeatmap(fixture.outages, now));
+    expect(engine.buildHeatmap(fixture.outages, now, { ...FIXED, windowDays: 84 }))
+      .toEqual(engine.buildHeatmap(fixture.outages, now, FIXED));
   });
 
   it('una ventana corta deja fuera el patrón viejo de la mañana', () => {
-    const short = engine.buildHeatmap(fixture.outages, now, { windowDays: 42 });
-    const full = engine.buildHeatmap(fixture.outages, now);
+    const short = engine.buildHeatmap(fixture.outages, now, { ...FIXED, windowDays: 42 });
+    const full = engine.buildHeatmap(fixture.outages, now, FIXED);
     const morningHits = heatmap => Object.keys(heatmap)
       .filter(key => Number(key.split('_')[1]) === 7)
       .reduce((sum, key) => sum + heatmap[key].hits, 0);

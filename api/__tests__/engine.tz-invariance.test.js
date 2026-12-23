@@ -11,11 +11,7 @@ const SCRIPT = `
 const { caracasGetDay, caracasGetHours } = require('${ROOT}/public/timezone.js');
 const engine = require('${ROOT}/public/prediction.js');
 const fs = require('fs');
-let source = fs.readFileSync('${ROOT}/bot/worker.js', 'utf8');
-source = source.slice(0, source.indexOf('export default {'));
-const bot = {};
-new Function('sandbox', source + '\\nsandbox.calculateDayRisk = calculateDayRisk;'
-  + '\\nsandbox.getConsecutiveOutageStatus = getConsecutiveOutageStatus;')(bot);
+const bot = require('${ROOT}/bot/src/risk.js');
 
 const H = 3600000;
 const vet = (y, m, d, h, min = 0) => new Date(Date.UTC(y, m - 1, d, h + 4, min)); // hora de Caracas → instante
@@ -44,19 +40,19 @@ datasets.cruces = { outages: cruces, now: vet(2026, 4, 13, 9) };
 const out = { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, datasets: {} };
 for (const [name, { outages, now }] of Object.entries(datasets)) {
   const heatmap = engine.buildHeatmap(outages, now);
+  const fixedHeatmap = engine.buildHeatmap(outages, now, { mode: 'fixed84' });
   const days = [];
-  for (let day = 0; day < 7; day++) {
-    // Un instante de ese día de la semana en Caracas (para el bot: fecha "local" = UTC−4).
-    const offset = (day - caracasGetDay(now) + 7) % 7;
-    const localDay = new Date(now.getTime() - 4 * H + offset * 24 * H);
-    const web = engine.buildForecastForDay(heatmap, outages, day);
-    const b = bot.calculateDayRisk(outages, localDay, now);
+  for (let k = 0; k < 7; k++) {
+    const at = new Date(now.getTime() + k * 24 * H);
+    const day = caracasGetDay(new Date(at.getTime() + 24 * H));
+    const web = engine.buildForecastForDay(engine.buildHeatmap(outages, at), outages, day, { now: at });
     days.push({
       day,
       web: web.riskyHours.map(p => [p.hour, engine.adjustedProbability(p.probability, p.confidence)]),
-      webPeak: web.peakHour === undefined ? null : [web.peakHour, web.peakPercent, web.marginOfError],
-      bot: b ? b.risky.map(p => [p.h, p.prob]) : [],
-      botPeak: b ? [b.peak.h, Math.round(b.peak.prob * 100), b.marginOfError] : null,
+      webPeak: web.peakHour === undefined ? null : { hour: web.peakHour, percent: web.peakPercent, margin: web.marginOfError, minutes: web.estimatedMinutes, ranges: engine.describeHourRanges(web.ranges) },
+      botMessage: bot.buildTomorrowRiskMessage(outages, at),
+      botToday: bot.buildTodayRiskMessage(outages, null, at),
+      botAlert: bot.buildDueAlert(outages, at),
     });
   }
   const completedEnds = outages.filter(o => o.end && (o.type || 'corte') === 'corte').map(o => new Date(o.end).getTime());
@@ -64,11 +60,12 @@ for (const [name, { outages, now }] of Object.entries(datasets)) {
   const consecutive = [0, 1, 6, 20, 30].map(h => {
     const at = new Date(lastEnd + h * H);
     const w = engine.getConsecutiveOutageStatus(outages, at);
-    const b = bot.getConsecutiveOutageStatus(outages, at);
+    const b = bot.engine.getConsecutiveOutageStatus(outages, at);
     return { h, web: w && [w.percent, w.level, w.sampleSize], bot: b && [b.percent, b.level, b.sampleSize] };
   });
   out.datasets[name] = {
     heatmap,
+    fixedHeatmap,
     today: engine.getDayForecast(
       heatmap ? Array.from({ length: 24 }, (_, hour) => ({ hour, ...heatmap[caracasGetDay(now) + '_' + hour] })) : [],
       outages, { now, activeOutage: null }),
@@ -103,11 +100,12 @@ test.each(ZONES.filter(z => z !== 'America/Caracas'))('en %s la web y el bot dan
   expect(results[zone].onset).toEqual(reference.onset);
 });
 
-test.each(Object.keys(reference.datasets))('web == bot en los 7 días de la semana — %s', (name) => {
-  reference.datasets[name].days.forEach(({ day, web, bot, webPeak, botPeak }) => {
-    expect({ day, hours: bot.map(p => p[0]) }).toEqual({ day, hours: web.map(p => p[0]) });
-    web.forEach((p, i) => expect(bot[i][1]).toBeCloseTo(p[1], 9));
-    expect({ day, peak: botPeak }).toEqual({ day, peak: webPeak });
+test.each(Object.keys(reference.datasets))('el bot muestra los números de la web en 7 días seguidos — %s', (name) => {
+  reference.datasets[name].days.forEach(({ webPeak, botMessage }) => {
+    if (!webPeak) { expect(botMessage).toMatch(/Sin (riesgo|datos)/); return; }
+    expect(botMessage).toContain(`Riesgo: *${webPeak.ranges}*`);
+    expect(botMessage).toContain(`*${String(webPeak.hour).padStart(2, '0')}:00* — ${webPeak.percent}%`);
+    expect(botMessage).toContain(`±${webPeak.margin}%`);
   });
 });
 
