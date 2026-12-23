@@ -1,0 +1,12 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`mensajes /manana completo 1`] = `
+"🔮 *Predicción para mañana (sábado)*
+
+⏰ Riesgo: *14:00–19:00*
+📈 Hora de más riesgo: *16:00* — 79%
+      _margen de error ±13% · se fue a esa hora 24 de 28 días recientes_
+⏱ Duración típica: *2h 30m*
+
+_Basado en tus registros recientes._"
+`;
