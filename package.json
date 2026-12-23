@@ -6,6 +6,7 @@
     "lint:fix": "eslint api/ --fix",
     "check": "eslint api/",
     "migrate": "node migrations/run.js",
+    "preview": "node scripts/preview.js",
     "shell": "node scripts/shell-version.js",
     "test": "jest"
   },
