@@ -53,12 +53,11 @@ function validatePassword(password) {
 }
 
 function validatePushSubscription(subscription) {
-  if (!subscription || typeof subscription !== 'object') return 'subscription inválida';
-  try {
-    const { protocol, hostname } = new URL(subscription.endpoint);
-    if (protocol === 'https:' && PUSH_HOSTS.some(host => host.test(hostname))) return null;
-  } catch { /* URL inválida */ }
-  return 'subscription inválida';
+  if (typeof subscription?.endpoint !== 'string') return 'subscription inválida';
+  // Sobre el texto y no con new URL(): web-push usa otro analizador, y con un host como "malo.com{.push.apple.com"
+  // cada uno entiende un destino distinto. Sin usuario, puerto ni caracteres raros, ambos leen lo mismo.
+  const [, host] = /^https:\/\/([a-z0-9.-]+)\/[\x21-\x7e]*$/.exec(subscription.endpoint) || [];
+  return host && PUSH_HOSTS.some(allowed => allowed.test(host)) ? null : 'subscription inválida';
 }
 
 module.exports = { toIso, validateEventStart, validateOutage, validatePassword, validatePushSubscription };

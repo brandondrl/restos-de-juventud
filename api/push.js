@@ -20,7 +20,8 @@ module.exports = async (req, res) => {
   if (req.method === 'POST' && isInternalRequest(req)) {
     if (!initVapid()) return res.status(500).json({ error: 'VAPID no configurado' });
     const { subscription, title, body } = req.body || {};
-    if (!subscription) return badRequest(res, 'subscription requerida');
+    const error = validatePushSubscription(subscription); // también las guardadas antes de esta regla
+    if (error) return badRequest(res, error);
     try {
       await webpush.sendNotification(subscription, JSON.stringify({ title, body }));
       return res.json({ ok: true });
