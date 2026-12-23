@@ -300,6 +300,19 @@ describe('telegram-unlink', () => {
     expect(res.json).toHaveBeenCalledWith({ ok: true });
   });
 
+  it.each([['responde error', () => Promise.resolve({ ok: false, status: 500 })], ['no responde', () => Promise.reject(new Error('red'))]])(
+    'si el bot %s, avisa y conserva el vínculo', async (_, reply) => {
+      config.BOT_URL = 'https://bot.example';
+      config.WEBHOOK_SECRET = 'webhook-secret';
+      global.fetch.mockImplementationOnce(reply);
+      mockSql.mockResolvedValueOnce([{ telegram_chat_id: '999' }]);
+      __setMockUser({ id: '1', username: 'test' });
+      const res = mockRes();
+      await handler({ method: 'POST', query: { action: 'telegram-unlink' }, body: {}, headers: {} }, res);
+      expect(res.status).toHaveBeenCalledWith(502);
+      expect(mockSql).toHaveBeenCalledTimes(1); // solo la lectura
+    });
+
   it('skips bot invalidation when bot is not configured', async () => {
     mockSql.mockResolvedValueOnce([{ telegram_chat_id: '999' }]);
     __setMockUser({ id: '1', username: 'test' });
@@ -537,8 +550,18 @@ describe('city and zone validation', () => {
 });
 
 describe('reset-token', () => {
+  const BOT = { 'x-internal-secret': 'test-admin-secret' };
+
+  it('una sesión web no puede pedir el código sin pasar por el bot', async () => {
+    __setMockUser({ id: '1', username: 'test' });
+    const res = mockRes();
+    await handler({ method: 'POST', query: { action: 'reset-token' }, body: {}, headers: {} }, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockSql).not.toHaveBeenCalled();
+  });
+
   it('returns 401 if not authenticated', async () => {
-    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: {} };
+    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(401);
@@ -546,7 +569,7 @@ describe('reset-token', () => {
 
   it('returns 405 if not POST', async () => {
     __setMockUser({ id: '1', username: 'test' });
-    const req = { method: 'GET', query: { action: 'reset-token' }, body: {}, headers: {} };
+    const req = { method: 'GET', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(405);
@@ -555,7 +578,7 @@ describe('reset-token', () => {
   it('returns a token on success', async () => {
     __setMockUser({ id: '1', username: 'test' });
     mockSql.mockResolvedValueOnce([]);
-    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: {} };
+    const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
     expect(res.json).toHaveBeenCalledWith({ token: expect.any(String) });

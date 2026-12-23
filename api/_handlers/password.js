@@ -2,7 +2,7 @@
 const bcrypt = require('bcryptjs');
 const { requireAuth, clearCookie } = require('../_auth');
 const { badRequest, notFound, forbidden, log } = require('../_http');
-const { randomCode, isAdmin } = require('../_security');
+const { randomCode, isAdmin, isInternalRequest } = require('../_security');
 const { getClientIp, isRateLimited, recordAttempt } = require('../_rate-limit');
 const { validatePassword } = require('../_validation');
 const { isBotConfigured, callBot } = require('../_bot');
@@ -19,7 +19,9 @@ async function saveResetCode(sql, userId) {
   return token;
 }
 
+// Solo el bot: entrega el enlace en el chat vinculado. Con una sesión web robada no basta para cambiar la clave.
 async function createResetCode(req, res, sql) {
+  if (!isInternalRequest(req)) return forbidden(res);
   const user = requireAuth(req, res);
   if (!user) return undefined;
   return res.json({ token: await saveResetCode(sql, user.id) });

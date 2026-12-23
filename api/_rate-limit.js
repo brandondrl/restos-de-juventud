@@ -27,8 +27,10 @@ function recordAttempt(key) {
   attempts.set(key, { count: 1, resetAt: Date.now() + WINDOW_MS });
 }
 
-function clearAttempts(key) {
-  attempts.delete(key);
+// Devuelve un intento que resultó legítimo. No borra los fallos anteriores de la misma clave.
+function refundAttempt(key) {
+  const entry = current(key);
+  if (entry && entry.count > 0) entry.count--;
 }
 
-module.exports = { getClientIp, isRateLimited, recordAttempt, clearAttempts };
+module.exports = { getClientIp, isRateLimited, recordAttempt, refundAttempt };

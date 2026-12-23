@@ -31,7 +31,8 @@ async function fakeFetch(url, options = {}) {
     case 'DELETE /api/active': state.active = null; return reply({ ok: true });
     case 'GET /api/outages': return state.outagesError ? reply({}, 500) : reply(state.outages);
     case 'POST /api/outages': state.outages.push(body); return reply({ ok: true });
-    case 'POST /api/auth/reset-token': return reply({ token: 'RESETCODE' });
+    case 'POST /api/auth/reset-token':
+      return options.headers['x-internal-secret'] === env.ADMIN_SECRET ? reply({ token: 'RESETCODE' }) : reply({}, 403);
     case 'GET /api/active-sessions': return reply(state.activeSessions);
     case 'GET /api/telegram-users': return reply(state.users);
     default: return reply({ ok: true });

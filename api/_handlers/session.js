@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { getUser, getUserFromBearer, requireAuth, signToken, setCookie, clearCookie } = require('../_auth');
 const { badRequest, unauthorized, notFound, conflict, log } = require('../_http');
 const { isValidCity, isValidZone } = require('../_cities');
-const { getClientIp, isRateLimited, recordAttempt, clearAttempts } = require('../_rate-limit');
+const { getClientIp, isRateLimited, recordAttempt, refundAttempt } = require('../_rate-limit');
 const { ADMIN_USERNAME } = require('../_security');
 const { validatePassword } = require('../_validation');
 
@@ -36,16 +36,18 @@ async function login(req, res, sql) {
     return tooManyAttempts(res, ip, 'login', 'Demasiados intentos fallidos. Espera 15 minutos.');
   }
 
+  recordAttempt(key); // antes de comprobar: así no se cuelan peticiones simultáneas
+
   const name = username.toLowerCase();
   const [user] = await sql`SELECT * FROM users WHERE username = ${name}`;
   const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
   if (!user || !valid) {
-    recordAttempt(key);
     log('warn', 'auth.login.failed', { username: name, ip, reason: user ? 'wrong_password' : 'user_not_found' });
     return unauthorized(res, 'Usuario o contraseña incorrectos');
   }
 
-  clearAttempts(key);
+  // Entrar con una cuenta propia no borra los fallos contra otras desde la misma IP.
+  refundAttempt(key);
   log('info', 'auth.login.success', { username: user.username, ip });
   const { expiresAt } = openSession(res, user);
   const { id, city, zone, is_public } = user;

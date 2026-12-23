@@ -1,5 +1,5 @@
 // Comandos del bot. Agregar uno = agregar una función a COMMANDS.
-const { API, request, getJson } = require('./api.js');
+const { API, request, getJson, internalHeaders } = require('./api.js');
 const { STRINGS, MOOD_MAP, MOOD_LABELS, escapeMarkdown } = require('./messages.js');
 const { send, answerCallback } = require('./telegram.js');
 const { loadSession, refreshSession, linkAccount, clearSession } = require('./session.js');
@@ -178,7 +178,7 @@ async function riskTomorrow(ctx) {
 // --- Cuenta ---
 
 async function resetPassword({ env, chatId, session }) {
-  const data = await getJson('/api/auth/reset-token', { method: 'POST', token: session, body: {} });
+  const data = await getJson('/api/auth/reset-token', { method: 'POST', token: session, headers: internalHeaders(env), body: {} });
   if (!data) return send(env, chatId, STRINGS.error);
   return send(env, chatId, `🔑 *Cambio de contraseña*\n\nAbre este enlace (válido 15 min):\n${API}?reset=${data.token}\n\n_No lo compartas con nadie._`);
 }
@@ -191,7 +191,8 @@ async function disconnect({ env, userId, chatId, session }) {
   const outages = await getJson('/api/outages', { token: session });
   const completed = (outages || []).filter(isCompletedCorte);
   const summary = outages ? `Registraste *${completed.length}* cortes · *${formatDuration(sumMinutes(completed))}* sin luz en total.` : '';
-  await request('/api/auth/telegram-unlink', { method: 'POST', token: session, body: {} });
+  const unlinked = await request('/api/auth/telegram-unlink', { method: 'POST', token: session, body: {} });
+  if (!unlinked.ok) return send(env, chatId, STRINGS.error);
   await clearSession(env, userId);
   return send(env, chatId, STRINGS.disconnected(summary));
 }

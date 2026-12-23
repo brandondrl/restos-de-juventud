@@ -100,6 +100,18 @@ describe('A02/A07 sesiones y códigos', () => {
     expect([...codes].every(code => /^[A-HJKMNP-Z2-9]{12}$/.test(code))).toBe(true);
   });
 
+  it('entrar con una cuenta propia no reinicia el límite de fallos de la IP', async () => {
+    const hash = await require('bcryptjs').hash('correcta', 4);
+    const login = password => {
+      mockSql.mockResolvedValueOnce([{ id: 'u1', username: 'ana', password_hash: hash }]);
+      return call(auth, { method: 'POST', query: { action: 'login' }, headers: { 'x-forwarded-for': '8.8.4.4' }, body: { username: 'ana', password } });
+    };
+    for (let i = 0; i < 9; i++) expect((await login('mala')).statusCode).toBe(401);
+    expect((await login('correcta')).statusCode).toBe(200);
+    expect((await login('mala')).statusCode).toBe(401);
+    expect((await login('correcta')).statusCode).toBe(429);
+  });
+
   it('reset-password se bloquea tras 10 códigos fallidos', async () => {
     const attempt = () => call(auth, {
       method: 'POST', query: { action: 'reset-password' }, headers: { 'x-forwarded-for': '9.9.9.9' }, body: { token: 'X', password: '123456' },

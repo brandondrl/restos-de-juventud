@@ -39,16 +39,19 @@ async function verifyLinkCode(req, res, sql) {
   return res.json({ ok: true, token: signToken({ id: user.id, username: user.username }, '365d'), username: user.username });
 }
 
+// Devuelve false si el bot debía cerrar la sesión y no lo confirmó.
 async function invalidateBotSession(userId, chatId) {
   if (!chatId || !isBotConfigured()) {
     log('info', 'auth.unlink_skip', { userId, hasChatId: !!chatId, botConfigured: isBotConfigured() });
-    return;
+    return true;
   }
   try {
     const r = await callBot('/invalidate', { chat_id: chatId });
     log(r.ok ? 'info' : 'warn', r.ok ? 'auth.unlink_invalidate_ok' : 'auth.unlink_invalidate_failed', { userId, status: r.status });
+    return r.ok;
   } catch (error) {
     log('warn', 'auth.unlink_invalidate_failed', { userId, error: error.message });
+    return false;
   }
 }
 
@@ -56,7 +59,10 @@ async function unlink(req, res, sql) {
   const user = requireAuth(req, res);
   if (!user) return undefined;
   const [row] = await sql`SELECT telegram_chat_id FROM users WHERE id = ${user.id}`;
-  await invalidateBotSession(user.id, row?.telegram_chat_id);
+  if (!await invalidateBotSession(user.id, row?.telegram_chat_id)) {
+    // Se conserva el vínculo: decir "desvinculado" con la sesión del bot viva sería falso.
+    return res.status(502).json({ error: 'No se pudo cerrar la sesión de Telegram. Reintenta.' });
+  }
   await sql`UPDATE users SET telegram_chat_id = NULL, telegram_linked_at = NULL WHERE id = ${user.id}`;
   return res.json({ ok: true });
 }
