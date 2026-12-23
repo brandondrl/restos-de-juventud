@@ -82,11 +82,11 @@
             case 'nodata':
                 return { title: 'Aún no hay datos suficientes para predecir.', detail: '' };
             case 'safe':
-                return { title: '✓ Sin periodos de riesgo significativo para hoy.', detail: '' };
+                return { title: 'Sin periodos de riesgo significativo para hoy.', detail: '' };
             case 'already_hit':
                 return forecast.active
                     ? { title: '⚡ Sin luz ahora mismo.', detail: 'Respira. Lo más probable es que no se vaya de nuevo hoy una vez que regrese.' }
-                    : { title: '✓ Ya se fue. Ya volvió. Fresco.', detail: `Hoy ya estuviste ${formatDuration(minutesToday)} sin luz. Lo más probable es que no se vaya de nuevo hoy.` };
+                    : { title: 'Ya se fue. Ya volvió. Fresco.', detail: `Hoy ya estuviste ${formatDuration(minutesToday)} sin luz. Lo más probable es que no se vaya de nuevo hoy.` };
             case 'missed':
                 return {
                     title: `Era probable que se fuera entre las ${describeHourRanges(forecast.ranges)}…`,

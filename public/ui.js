@@ -123,7 +123,7 @@ function forecastStatusHtml(forecast, color) {
 
 function buildTomorrowSummary(forecast, dayOfWeek) {
     if (!forecast) return `<div style="margin-top:8px;font-size:12px;color:var(--text2)">Sin datos suficientes para mañana.</div>`;
-    if (forecast.type === 'safe') return `<div style="margin-top:8px;font-size:13px;color:var(--grn-t)">&#10003; Sin riesgo significativo mañana.</div>`;
+    if (forecast.type === 'safe') return `<div style="margin-top:8px;font-size:13px;color:var(--grn-t)">Sin riesgo significativo mañana.</div>`;
     const levelColor = forecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
     return `<div style="margin-top:8px">
         <div style="font-size:13px;font-weight:600;margin-bottom:4px">Riesgo: ${escapeHtml(forecast.ranges)}</div>
@@ -138,7 +138,7 @@ function buildTelegramSection() {
     if (profileData.has_telegram) {
         return `<div class="toggle-row">
             <div>
-                <div style="font-size:14px;color:var(--grn-t)">&#10003; Telegram vinculado</div>
+                <div style="font-size:14px;color:var(--grn-t)">Telegram vinculado</div>
                 <div style="font-size:12px;color:var(--text3)">@RestosDeJuventudBot</div>
             </div>
             <button class="bno" onclick="unlinkTelegram()">Desvincular</button>
@@ -156,7 +156,7 @@ function buildTelegramSection() {
             </div>
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
                 <div style="font-size:26px;font-weight:700;letter-spacing:6px;color:var(--amber);font-family:monospace">${escapeHtml(telegramToken)}</div>
-                <button class="bsm" onclick="navigator.clipboard.writeText('${escapeHtml(telegramToken)}').then(() => { this.textContent = '✓ Copiado'; setTimeout(() => this.textContent = 'Copiar', 1500) })">Copiar</button>
+                <button class="bsm" onclick="navigator.clipboard.writeText('${escapeHtml(telegramToken)}').then(() => { this.textContent = 'Copiado'; setTimeout(() => this.textContent = 'Copiar', 1500) })">Copiar</button>
             </div>
             <a class="bsm" href="${deepLink}" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg>
@@ -290,7 +290,7 @@ function renderAuthScreen() {
             <button class="auth-tab ${isLoginTab ? 'active' : ''}" onclick="updateAuthState('activeTab', 'login')">Entrar</button>
             <button class="auth-tab ${!isLoginTab ? 'active' : ''}" onclick="updateAuthState('activeTab', 'register')">Registrarse</button>
         </div>
-        ${authState.resetSuccess ? `<div style="background:var(--grn-bg);border:1px solid var(--grn-bd);color:var(--grn-t);padding:8px 12px;border-radius:var(--rs);font-size:13px;margin-bottom:12px">&#10003; Contraseña actualizada. Ya puedes entrar.</div>` : ''}
+        ${authState.resetSuccess ? `<div style="background:var(--grn-bg);border:1px solid var(--grn-bd);color:var(--grn-t);padding:8px 12px;border-radius:var(--rs);font-size:13px;margin-bottom:12px">Contraseña actualizada. Ya puedes entrar.</div>` : ''}
         ${errorBanner}
         ${isLoginTab ? loginForm : registerForm}
         <p class="auth-note" style="margin-top:18px">
@@ -501,7 +501,7 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
     if (!tomorrowForecast) {
         tomorrowContent = `<div style="font-size:12px;color:var(--text3)">Sin datos suficientes.</div>`;
     } else if (tomorrowForecast.type === 'safe') {
-        tomorrowContent = `<div style="font-size:13px;color:var(--grn-t)">&#10003; Sin riesgo significativo.</div>`;
+        tomorrowContent = `<div style="font-size:13px;color:var(--grn-t)">Sin riesgo significativo.</div>`;
     } else {
         const tmLevelColor = tomorrowForecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
         tomorrowContent = `
@@ -974,8 +974,8 @@ function renderProfileOverlay() {
             skEl('48px','26px','border-radius:13px') +
         '</div>';
     } else if (profileState.profileData) {
-        const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">&#10003; Cambios guardados</div>` : '';
-        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">&#10003; Contraseña actualizada</div>` : '';
+        const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">Cambios guardados</div>` : '';
+        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">Contraseña actualizada</div>` : '';
         const passwordError   = profileState.passwordError   ? `<div class="auth-err" role="alert">${escapeHtml(profileState.passwordError)}</div>` : '';
         const deleteConfirm   = profileState.confirmDelete
             ? `<div style="font-size:13px;color:var(--red-t);margin-bottom:8px;font-weight:600">¿Seguro? Se borrarán ${stats.total_cortes} cortes y ${stats.total_flucs} fluctuaciones.</div>

@@ -274,11 +274,11 @@ tbody tr:hover{background:rgba(255,255,255,.03)}
       var ta = document.getElementById('reset-link-input');
       ta.select();
       navigator.clipboard.writeText(data.resetUrl).then(function() {
-        btn.textContent = '✓ Copiado';
+        btn.textContent = 'Copiado';
         setTimeout(function() { btn.textContent = 'Copiar'; }, 2000);
       }).catch(function() {
         document.execCommand('copy');
-        btn.textContent = '✓ Copiado';
+        btn.textContent = 'Copiado';
         setTimeout(function() { btn.textContent = 'Copiar'; }, 2000);
       });
     };
