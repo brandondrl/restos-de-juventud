@@ -124,14 +124,10 @@
         return `${chance} la luz en las próximas ${hoursAhead} horas (${percent}%).`;
     }
 
-    // Avisos del teléfono y de Telegram. kind: el de getDueAlert.
-    function alertText(kind, { plan, chance, ranges, peakHour }) {
-        if (kind === 'morning') {
-            const lines = plan ? planLines(plan, chance.level) : [riskHoursText(ranges)];
-            return { title: `🌅 Buenos días. ${chanceText(chance)}`, lines, body: `${lines.join('. ')}.` };
-        }
-        const body = `A ${spokenClock(peakHour, 0)} es cuando más veces estás sin luz.`;
-        return kind === 'prehour' ? { title: '⏰ Hora pico en 1 hora', body } : { title: '⚡ Hora pico ahora', body: 'Si se va la luz, anótalo.' };
+    // El aviso de la mañana, en el teléfono y en Telegram. A partir de getDayPlan, getDayChance y las horas de riesgo.
+    function morningAlertText({ plan, chance, ranges }) {
+        const lines = plan ? planLines(plan, chance.level) : [riskHoursText(ranges)];
+        return { title: `🌅 Buenos días. ${chanceText(chance)}`, lines, body: `${lines.join('. ')}.` };
     }
 
     const UNPLUG_TEXT = 'Si puedes, desenchufa lo delicado.';
@@ -178,6 +174,6 @@
         DAYS_SHORT, DAYS_FULL, DAY_PLURALS,
         padZero, formatDuration, hourRangeText, describeHourRanges,
         onsetWindowText, spokenTime, sinceText, peakHourText, peakBasisText, riskHoursText, returnText, planLines, chanceText, quietText, yesterdayText,
-        againText, alertText, fluctuationWindowText, fluctuationBurstText, forecastStatusText, ESTIMATE_NOTICE, SAFE_TOMORROW_TEXT,
+        againText, morningAlertText, fluctuationWindowText, fluctuationBurstText, forecastStatusText, ESTIMATE_NOTICE, SAFE_TOMORROW_TEXT,
     };
 }));

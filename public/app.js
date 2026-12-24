@@ -140,19 +140,17 @@ function showNotification(title, options) {
     }
 }
 
-// Mismo criterio que los avisos del bot (getDueAlert), una vez por hora.
+// El mismo aviso de la mañana que manda el bot (isMorningAlertDue), una vez.
 function checkRiskNotification() {
     // Safari en iPhone (sin instalar la app) no define Notification: tocarla lanza un error.
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     if (!appState.outages.length || appState.activeOutage) return;
     const now  = new Date();
-    const hour = caracasGetHours(now);
-    if (hour === lastNotifiedHour) return;
+    if (!isMorningAlertHour(now) || lastNotifiedDay === caracasDateStr(now)) return;
     const forecast = buildForecastForDay(buildHeatmap(appState.outages, now), appState.outages, caracasGetDay(now), { details: false });
-    const kind = getDueAlert(forecast, appState.outages, now);
-    if (!kind) return;
-    lastNotifiedHour = hour;
-    const { title, body } = alertText(kind, { ...forecast, plan: getDayPlan(appState.outages, now, hour), chance: getDayChance(appState.outages, now) });
+    if (!isMorningAlertDue(forecast, appState.outages, now)) return;
+    lastNotifiedDay = caracasDateStr(now);
+    const { title, body } = morningAlertText({ ...forecast, plan: getDayPlan(appState.outages, now, caracasGetHours(now)), chance: getDayChance(appState.outages, now) });
     showNotification(title, { body, tag: 'riesgo-corte' });
 }
 

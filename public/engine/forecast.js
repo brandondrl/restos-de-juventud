@@ -183,18 +183,16 @@
         return { type: 'risk', ranges: describeHourRanges(forecast.ranges), ...riskSummary(forecast) };
     }
 
-    // Qué aviso toca a esta hora (mismo criterio en la web y en el cron del bot): a las 9, una hora
-    // antes del pico y en el pico. null si no toca o si hoy ya hubo corte.
-    function getDueAlert(forecast, outages, now = new Date()) {
-        if (!forecast.riskyHours.length || hadCorteToday(outages, now)) return null;
-        const hour = caracasGetHours(now);
-        if (hour === forecast.peakHour) return 'peakhour';
-        if (hour === forecast.peakHour - 1) return 'prehour';
-        return hour === MORNING_ALERT_HOUR ? 'morning' : null;
+    // El único aviso de riesgo del día (mismo criterio en la web y en el cron del bot): a las 9, si hay horas de riesgo y
+    // hoy no se ha ido. Los de la hora pico se quitaron: tras ellos se fue la luz solo 17 y 13 de cada 100 veces.
+    const isMorningAlertHour = (now = new Date()) => caracasGetHours(now) === MORNING_ALERT_HOUR;
+
+    function isMorningAlertDue(forecast, outages, now = new Date()) {
+        return isMorningAlertHour(now) && forecast.riskyHours.length > 0 && !hadCorteToday(outages, now);
     }
 
     return {
         computeMarginOfError, riskColor, riskLabel, getOnsetHint, groupHourRanges, hadCorteToday,
-        dayPredictionsFromHeatmap, getDayPredictions, buildForecastForDay, getDayForecast, getTomorrowForecast, getDueAlert,
+        dayPredictionsFromHeatmap, getDayPredictions, buildForecastForDay, getDayForecast, getTomorrowForecast, isMorningAlertHour, isMorningAlertDue,
     };
 }));

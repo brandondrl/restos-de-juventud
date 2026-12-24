@@ -92,7 +92,7 @@ var communityState = {
     neighborsStatus: 'ok', // 'ok' | 'loading' | 'error'
 };
 
-var lastNotifiedHour = -1;
+var lastNotifiedDay = null;
 
 // Lo último que mandó el servidor, guardado en este teléfono para abrir al instante.
 // Se borra al cerrar sesión. Si el navegador no deja guardar, la app funciona igual, solo que espera a la red.

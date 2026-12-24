@@ -168,6 +168,22 @@ describe('cron', () => {
     expect(lastText()).toMatch(/Buenos días/);
   });
 
+  it('en un día sin cortes solo llega el de las 9, y el historial se descarga dos veces, no cada hora', async () => {
+    state.users = users;
+    state.outages = historial;
+    for (let hour = 0; hour < 24; hour++) await runAt(new Date(Date.UTC(2026, 11, 23, 4 + hour)).toISOString());
+    expect(sent.map(message => message.text)).toEqual([expect.stringMatching(/Buenos días/)]);
+    expect(state.calls.filter(call => call === 'GET /api/outages')).toHaveLength(2);
+  });
+
+  it('la sesión por vencer se sigue revisando cada hora', async () => {
+    state.users = users;
+    env.KV.get = jest.fn(env.KV.get);
+    await runAt('2026-12-23T19:00:00Z'); // 3:00 pm
+    expect(env.KV.get).toHaveBeenCalledWith('session:7');
+    expect(state.calls).not.toContain('GET /api/outages');
+  });
+
   it('no avisa si hoy ya hubo corte', async () => {
     state.users = users;
     state.outages = [...historial, corte(0, 10, 60)];

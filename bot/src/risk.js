@@ -78,18 +78,16 @@ function buildDaySummary(outages, now = new Date()) {
   return `📋 Hoy: ${parts.join(' · ')}`;
 }
 
-// Aviso que toca a esta hora ({ kind, telegram, title, body }) o null.
-function buildDueAlert(outages, now = new Date()) {
-  if (engine.hadCorteToday(outages, now)) return null; // no toca: así no se calcula el mapa de todos cada hora
+// El aviso de la mañana ({ telegram, title, body }) o null si no toca.
+function buildMorningAlert(outages, now = new Date()) {
+  if (!engine.isMorningAlertHour(now) || engine.hadCorteToday(outages, now)) return null; // así no se calcula el mapa sin necesidad
   const forecast = engine.buildForecastForDay(engine.buildHeatmap(outages, now), outages, caracasGetDay(now), { details: false });
-  const kind = engine.getDueAlert(forecast, outages, now);
-  if (!kind) return null;
-  const { title, body, lines = [body] } = engine.alertText(kind, { ...forecast, plan: engine.getDayPlan(outages, now, caracasGetHours(now)), chance: engine.getDayChance(outages, now) });
-  const closing = { morning: '_Ojo al piojo y pilas con el bombillo_', prehour: 'Por si las moscas.', peakhour: 'Usa /corte para registrarlo.' }[kind];
-  return { kind, title, body, telegram: `*${title}*\n\n${lines.join('\n')}\n\n${closing}` };
+  if (!engine.isMorningAlertDue(forecast, outages, now)) return null;
+  const { title, body, lines } = engine.morningAlertText({ ...forecast, plan: engine.getDayPlan(outages, now, caracasGetHours(now)), chance: engine.getDayChance(outages, now) });
+  return { title, body, telegram: `*${title}*\n\n${lines.join('\n')}\n\n_Ojo al piojo y pilas con el bombillo_` };
 }
 
 module.exports = {
   engine, caracasGetHours, todayForecast, buildTodayRiskMessage, buildTomorrowRiskMessage,
-  buildFluctuationLine, buildFluctuationAlert, buildConsecutiveLine, buildReturnLine, buildDaySummary, buildDueAlert,
+  buildFluctuationLine, buildFluctuationAlert, buildConsecutiveLine, buildReturnLine, buildDaySummary, buildMorningAlert,
 };

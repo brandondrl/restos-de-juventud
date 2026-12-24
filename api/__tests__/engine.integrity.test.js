@@ -216,15 +216,19 @@ describe('duración', () => {
   });
 });
 
-describe('getDueAlert (avisos de la web y del bot)', () => {
+describe('isMorningAlertDue (el aviso de la web y del bot)', () => {
   const forecast = { riskyHours: [{ hour: 14 }], peakHour: 14 };
   const at = hour => new Date(Date.parse('2026-06-15T04:00:00Z') + hour * HOUR);
-  it.each([[9, 'morning'], [13, 'prehour'], [14, 'peakhour'], [10, null], [20, null]])('a las %i → %s', (hour, kind) => {
-    expect(engine.getDueAlert(forecast, [], at(hour))).toBe(kind);
+  it('sale solo a las 9: ni una hora antes de la hora pico ni en la hora pico', () => {
+    const due = Array.from({ length: 24 }, (_, hour) => hour).filter(hour => engine.isMorningAlertDue(forecast, [], at(hour)));
+    expect(due).toEqual([9]);
+  });
+  it.each([9, 10])('si la hora pico es a las %i, a las 9 sale el de buenos días', peakHour => {
+    expect(engine.isMorningAlertDue({ ...forecast, peakHour }, [], at(9))).toBe(true);
   });
   it('no avisa si hoy ya hubo corte o si no hay horas de riesgo', () => {
-    expect(engine.getDueAlert(forecast, [corte(at(6), 60)], at(13))).toBeNull();
-    expect(engine.getDueAlert({ riskyHours: [] }, [], at(9))).toBeNull();
+    expect(engine.isMorningAlertDue(forecast, [corte(at(6), 60)], at(9))).toBe(false);
+    expect(engine.isMorningAlertDue({ riskyHours: [] }, [], at(9))).toBe(false);
   });
 });
 

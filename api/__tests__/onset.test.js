@@ -87,7 +87,7 @@ describe('frases', () => {
   });
 
   it('nada de jerga: ni porcentajes, ni márgenes, ni "riesgo significativo" en las respuestas', () => {
-    const { title, body } = engine.alertText('morning', { plan: { leaves: [840, 1140], likeliest: [840, 1020] }, chance: { level: 'alta' }, ranges: [[10, 23]], peakHour: 19 });
+    const { title, body } = engine.morningAlertText({ plan: { leaves: [840, 1140], likeliest: [840, 1020] }, chance: { level: 'alta' }, ranges: [[10, 23]] });
     const chances = ['baja', 'media', 'alta'].flatMap(level => [false, true].map(again => engine.chanceText({ level, again })));
     const texts = [...chances, ...plan([840, 1140], [840, 1020]), engine.ESTIMATE_NOTICE, engine.SAFE_TOMORROW_TEXT, engine.peakHourText({ peakHour: 19 }), title, body];
     texts.forEach(text => expect(text).not.toMatch(/%|margen|probabilidad|significativo|modelo|históric/i));
@@ -101,7 +101,7 @@ it('antes del corte no se dice a qué hora volvería: ni en el aviso, ni en la w
   state.outages = outages;
   state._cacheVersion++;
   app.setCurrentTab('dashboard');
-  const morning = engine.alertText('morning', { plan: engine.getDayPlan(outages, now), chance: { level: 'alta' }, ranges: [], peakHour: 14 });
+  const morning = engine.morningAlertText({ plan: engine.getDayPlan(outages, now), chance: { level: 'alta' }, ranges: [] });
   expect(morning.lines).toEqual([expect.stringMatching(/^Se iría entre /), expect.stringMatching(/^Más pendiente entre /)]);
   [html(), morning.body, risk.buildTodayRiskMessage(outages, null, now), risk.buildTomorrowRiskMessage(outages, now)]
     .forEach(text => expect(text).not.toMatch(/Volvería|Se estima que llegue/));

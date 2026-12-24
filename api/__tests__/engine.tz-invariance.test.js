@@ -52,7 +52,7 @@ for (const [name, { outages, now }] of Object.entries(datasets)) {
       webPeak: web.peakHour === undefined ? null : { hour: web.peakHour, percent: web.peakPercent, margin: web.marginOfError, minutes: web.estimatedMinutes, text: engine.peakHourText(web), ranges: engine.describeHourRanges(web.ranges) },
       botMessage: bot.buildTomorrowRiskMessage(outages, at),
       botToday: bot.buildTodayRiskMessage(outages, null, at),
-      botAlert: bot.buildDueAlert(outages, at),
+      botAlert: bot.buildMorningAlert(outages, at),
       chance: [false, true].map(tomorrow => engine.getDayChance(outages, at, { tomorrow })),
       plan: engine.getDayPlan(outages, at),
       yesterday: engine.getYesterdayCheck(outages, at),

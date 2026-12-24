@@ -1,6 +1,6 @@
 // La app guardada en el teléfono: abre sin esperar a la red. /api/ nunca se guarda aquí.
 // SHELL_VERSION es la huella de los archivos: `npm run shell` la actualiza y api/__tests__/instant.test.js la vigila.
-const SHELL_VERSION = 'c48d7b8a84d2';
+const SHELL_VERSION = 'cb9e1be05c57';
 const SHELL_PREFIX = 'rdj-shell-';
 const SHELL_CACHE = SHELL_PREFIX + SHELL_VERSION;
 const SHELL_FILES = [
