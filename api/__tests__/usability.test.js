@@ -329,3 +329,22 @@ it('si el navegador rechaza el aviso (Android), lo muestra el service worker y e
   await new Promise(resolve => setImmediate(resolve));
   expect(shown).toEqual([['Riesgo', 'riesgo-corte']]);
 });
+
+describe('ánimo', () => {
+  const engine = require('../../public/prediction.js');
+  const corte = (day, mood) => ({ id: `m${day}`, type: 'corte', start: `2026-06-${String(day).padStart(2, '0')}T14:00:00.000Z`, end: `2026-06-${String(day).padStart(2, '0')}T19:00:00.000Z`, duration_minutes: 300, mood });
+
+  it('cuenta los últimos 20 en cualquier orden; si empatan, manda el más reciente', () => {
+    const list = Array.from({ length: 25 }, (_, i) => corte(i + 1, i < 5 ? 5 : i % 2 ? 1 : 4));
+    expect(engine.getMoodSummary(list)).toEqual({ counts: { 1: 10, 4: 10 }, total: 20, main: 4 });
+    expect(engine.getMoodSummary([corte(1, null)])).toBeNull();
+  });
+
+  it.each([[[]], [[1]], [[1, 1, 1]], [[1, 2, 3, 4, 5]]])('el anillo se dibuja completo con %j', moods => {
+    const { app } = loadApp();
+    const html = app.buildMoodGauge(engine.getMoodSummary(moods.map((mood, i) => corte(i + 1, mood))));
+    expect(html).not.toMatch(/NaN|undefined| de 100/);
+    expect(html.match(/<path/g)).toHaveLength(Math.max(1, new Set(moods).size));
+    expect(html).toMatch(moods.length ? /M 28\.00 112\.00[^]* 212\.00 112\.00"/ : /Aún no hay ánimos/);
+  });
+});

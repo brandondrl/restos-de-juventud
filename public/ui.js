@@ -19,45 +19,39 @@ function buildMoodPicker() {
     </div>`;
 }
 
-function buildMoodGauge(moodData) {
-    const cx = 100, cy = 88, outerR = 72, innerR = 50, needleLen = 60;
-    const GAP_DEGREES = 2;
-    function polarPoint(angleDeg, r) {
-        const rad = angleDeg * Math.PI / 180;
-        return [cx + r * Math.cos(rad), cy - r * Math.sin(rad)];
+// Medio anillo: cada color ocupa según cuántas veces marcaste ese ánimo. En el centro, el más repetido.
+function buildMoodGauge(mood) {
+    const CX = 120, CY = 112, RADIUS = 92, WIDTH = 26, GAP = 3, EMOJI_MIN_DEGREES = 20;
+    const point = degrees => [CX - RADIUS * Math.cos(degrees * Math.PI / 180), CY - RADIUS * Math.sin(degrees * Math.PI / 180)].map(v => v.toFixed(2));
+    const arc = (from, to, color) => `<path d="M ${point(from).join(' ')} A ${RADIUS} ${RADIUS} 0 0 1 ${point(to).join(' ')}" fill="none" stroke="${color}" stroke-width="${WIDTH}"/>`;
+    const ring = (label, content) => `<svg viewBox="0 0 240 126" role="img" aria-label="${label}" class="mood-ring">${content}</svg>`;
+    if (!mood) {
+        return `<div class="mood-gauge">${ring('Sin ánimos anotados', arc(0, 180, 'var(--bg3)'))}
+            <div class="mood-center"><div class="mood-face">🙂</div></div>
+            <div class="mood-main">Aún no hay ánimos anotados</div>
+            <div class="hint">Al volver la luz, marca cómo quedaste y lo verás aquí.</div></div>`;
     }
-    function arcSegment(startAngle, endAngle, color, opacity) {
-        const s1 = startAngle - GAP_DEGREES, e1 = endAngle + GAP_DEGREES;
-        const f  = v => v.toFixed(2);
-        const [ox1,oy1] = polarPoint(s1, outerR), [ox2,oy2] = polarPoint(e1, outerR);
-        const [ix1,iy1] = polarPoint(s1, innerR),  [ix2,iy2] = polarPoint(e1, innerR);
-        return `<path d="M ${f(ox1)} ${f(oy1)} A ${outerR} ${outerR} 0 0 0 ${f(ox2)} ${f(oy2)} L ${f(ix2)} ${f(iy2)} A ${innerR} ${innerR} 0 0 1 ${f(ix1)} ${f(iy1)} Z" fill="${color}" opacity="${opacity}"/>`;
-    }
-    const opacity  = moodData ? '0.92' : '0.18';
-    const segments = MOOD_OPTIONS.map((mood, i) => arcSegment(180 - i * 36, 180 - (i + 1) * 36, mood.color, opacity)).join('');
-    if (!moodData) {
-        return `<svg viewBox="0 0 200 138" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
-            ${segments}
-            <circle cx="${cx}" cy="${cy}" r="5" fill="#1e293b" stroke="#334155" stroke-width="2"/>
-            <text x="${cx}" y="112" text-anchor="middle" fill="var(--text2)" font-size="12" font-family="system-ui">Sin datos aún</text>
-            <text x="${cx}" y="130" text-anchor="middle" fill="var(--text2)" font-size="11" font-family="system-ui">Aparecerá al guardar un corte</text>
-        </svg>`;
-    }
-    const { average, totalCount } = moodData;
-    const needleAngle  = 180 - ((average - 1) / 4) * 180;
-    const [nx, ny]     = polarPoint(needleAngle, needleLen);
-    const moodIndex    = Math.min(4, Math.max(0, Math.round(average) - 1));
-    const displayValue = Math.round(((average - 1) / 4) * 100);
-    const currentMood  = MOOD_OPTIONS[moodIndex];
-    const countLabel   = `${totalCount} registro${totalCount !== 1 ? 's' : ''}`;
-    const f = v => v.toFixed(2);
-    return `<svg viewBox="0 0 200 138" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
-        ${segments}
-        <line x1="${cx}" y1="${cy}" x2="${f(nx)}" y2="${f(ny)}" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
-        <circle cx="${cx}" cy="${cy}" r="5" fill="white"/>
-        <text x="${cx}" y="117" text-anchor="middle" fill="white" font-size="20" font-weight="700" font-family="system-ui">${displayValue}<tspan fill="var(--text2)" font-size="12" font-weight="400"> de 100</tspan></text>
-        <text x="${cx}" y="134" text-anchor="middle" fill="${currentMood.color}" font-size="12" font-weight="600" font-family="system-ui">${currentMood.label} &middot; <tspan fill="var(--text2)" font-weight="400">${countLabel}</tspan></text>
-    </svg>`;
+    const marked = MOOD_OPTIONS.filter(option => mood.counts[option.value]);
+    const times = count => `${count} ${count === 1 ? 'vez' : 'veces'}`;
+    const span = 180 - GAP * (marked.length - 1);
+    let from = 0;
+    const slices = marked.map(({ value, emoji, color }) => {
+        const size = span * mood.counts[value] / mood.total;
+        const [x, y] = point(from + size / 2);
+        const face = size >= EMOJI_MIN_DEGREES ? `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="17">${emoji}</text>` : '';
+        const slice = arc(from, from + size, color) + face;
+        from += size + GAP;
+        return slice;
+    }).join('');
+    const main = MOOD_OPTIONS.find(option => option.value === mood.main);
+    const sample = mood.total === 1 ? 'Solo tienes un corte con ánimo anotado.' : `Es lo que más marcaste: ${mood.counts[mood.main]} de tus últimos ${mood.total} cortes.`;
+    return `<div class="mood-gauge">
+        ${ring(marked.map(option => `${option.label}: ${times(mood.counts[option.value])}`).join(', '), slices)}
+        <div class="mood-center"><div class="mood-face">${main.emoji}</div></div>
+        <div class="mood-main" style="color:${main.color}">${main.label}</div>
+        <div class="hint" style="margin:0">${sample}</div>
+        <div class="mood-legend">${marked.map(({ value, emoji, label, color }) => `<span class="mood-item"><i style="background:${color}"></i>${emoji} ${label} <b>${mood.counts[value]}</b></span>`).join('')}</div>
+    </div>`;
 }
 
 // Lo que cambia con el reloj, pero no en cada cuadro del arrastre de una gráfica: se calcula cada 5 minutos,
@@ -320,7 +314,7 @@ function renderApp() {
     if (appState._cacheVersion !== appState._cachedVersion) {
         appState._cachedHeatmap    = buildHeatmap(outages);
         appState._cachedStatistics = computeStatistics(outages);
-        appState._cachedMoodData   = computeAverageMood(outages);
+        appState._cachedMoodData   = getMoodSummary(outages);
         appState._cachedTypical    = getTypicalDuration(outages, now);
         appState._cachedVersion    = appState._cacheVersion;
     }

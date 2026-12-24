@@ -273,6 +273,7 @@ describe('fluctuaciones', () => {
     const { loadApp } = require('../__mocks__/web-app');
     const risk = require('../../bot/src/risk.js');
     const { app, state: web, html } = loadApp();
+    app.Date = Date; // la web usa la hora fijada en la prueba, no la real
     const show = outages => { web.outages = outages; web._cacheVersion++; app.setCurrentTab('dashboard'); return html(); };
     const [, title, detail] = risk.buildFluctuationLine(evenings, new Date()).match(/\*(.+)\*\n(.+)/);
     expect(show(evenings)).toContain(title);

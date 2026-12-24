@@ -7,6 +7,7 @@
     const { DAY_MS, isCompletedCorte, isFluctuation, sumMinutes } = core;
     const { getHourlySlots } = heatmaps;
 
+    const MOOD_SAMPLE = 20;
     const PERIOD_START = { day: getTodayStartUTC, week: getWeekStartUTC, month: getMonthStartUTC, year: getYearStartUTC };
 
     // Cortes, minutos y fluctuaciones desde el inicio del periodo: 'day' | 'week' | 'month' | 'year'.
@@ -57,13 +58,16 @@
         };
     }
 
-    function computeAverageMood(outages) {
-        const withMood = outages.filter(o => o.mood && isCompletedCorte(o));
-        if (withMood.length === 0) return null;
-        const recent = withMood.slice(0, 20);
-        const average = recent.reduce((sum, o) => sum + o.mood, 0) / recent.length;
-        return { average, totalCount: withMood.length };
+    // Cómo quedaste en los últimos cortes: { counts: { ánimo: veces }, total, main: el más repetido (si empatan, el más reciente) }.
+    function getMoodSummary(outages) {
+        const recent = outages.filter(o => o.mood && isCompletedCorte(o))
+            .sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, MOOD_SAMPLE).map(o => o.mood);
+        if (!recent.length) return null;
+        const counts = {};
+        recent.forEach(mood => { counts[mood] = (counts[mood] || 0) + 1; });
+        const main = recent.reduce((top, mood) => (counts[mood] > counts[top] ? mood : top));
+        return { counts, total: recent.length, main };
     }
 
-    return { summarizePeriod, computeStatistics, computeAverageMood };
+    return { summarizePeriod, computeStatistics, getMoodSummary };
 }));
