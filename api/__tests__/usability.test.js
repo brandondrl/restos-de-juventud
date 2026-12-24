@@ -369,3 +369,19 @@ describe('ánimo', () => {
     expect(app.buildMoodPicker()).not.toContain('Feliz');
   });
 });
+
+it('en la web el único aviso de riesgo es el de las 9, una vez al día aunque quede abierta', () => {
+  const { app, state } = loadApp();
+  const midnight = Date.parse('2026-12-20T04:00:00Z');
+  let clock = midnight;
+  app.Date = class extends Date { constructor(...args) { super(...(args.length ? args : [clock])); } static now() { return clock; } };
+  const shown = [];
+  app.Notification = function Notification(title) { shown.push([new Date(clock).toISOString().slice(5, 16), title]); };
+  app.Notification.permission = 'granted';
+  state.outages = Array.from({ length: 28 }, (_, i) => {
+    const start = midnight - (i + 1) * 86400000 + 14 * 3600000;
+    return { id: `n${i}`, type: 'corte', start: new Date(start).toISOString(), end: new Date(start + 6 * 3600000).toISOString(), duration_minutes: 360 };
+  });
+  for (; clock < midnight + 2 * 86400000; clock += 30 * 60000) app.checkRiskNotification();
+  expect(shown).toEqual([['12-20T13:00', expect.stringMatching(/Buenos días/)], ['12-21T13:00', expect.stringMatching(/Buenos días/)]]);
+});
