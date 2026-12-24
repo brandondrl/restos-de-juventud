@@ -10,5 +10,6 @@ module.exports = {
     ...require('./engine/text.js'),
     ...require('./engine/forecast.js'),
     ...require('./engine/answer.js'),
+    ...require('./engine/moods.js'),
     ...require('./engine/statistics.js'),
 };

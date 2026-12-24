@@ -868,7 +868,7 @@ function renderMyHistory(now) {
         const isFluctuation   = (outage.type || 'corte') === 'fluctuacion';
         const isActive        = appState.activeOutage && outage.id === appState.activeOutage.id;
         const activeMinutes   = isActive ? (now - new Date(outage.start)) / 60000 : 0;
-        const moodOption      = outage.mood ? MOOD_OPTIONS.find(m => m.value === outage.mood) : null;
+        const moodOption      = findMood(outage.mood);
         const isPendingDelete = appState.confirmDeleteId === outage.id;
         const isEditing       = appState.editOutageId === outage.id;
         const moodEmoji       = moodOption ? `<span title="${escapeHtml(moodOption.label)}" style="font-size:14px">${moodOption.emoji}</span>` : '';

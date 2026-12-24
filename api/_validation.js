@@ -40,7 +40,7 @@ function validateOutage(outage) {
   }
   if (duration_minutes != null && (typeof duration_minutes !== 'number' || !(duration_minutes >= 0))) return 'duration_minutes debe ser un número válido';
   if (type != null && !EVENT_TYPES.includes(type)) return 'type debe ser corte o fluctuacion';
-  if (mood != null && (!Number.isInteger(mood) || mood < 1 || mood > 5)) return 'mood debe ser un entero entre 1 y 5';
+  if (mood != null && (!Number.isInteger(mood) || mood < 1 || mood > 6)) return 'mood debe ser un entero entre 1 y 6';
   if (notes != null && (typeof notes !== 'string' || notes.length > MAX_NOTES_LENGTH)) return `notes no puede superar ${MAX_NOTES_LENGTH} caracteres`;
   return null;
 }

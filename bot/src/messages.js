@@ -1,17 +1,17 @@
 // Textos fijos del bot. Los del pronóstico salen de public/engine/text.js (los mismos de la web).
 
+const { MOOD_OPTIONS } = require('../../public/engine/moods.js');
+
+// El número que se responde es el puesto en la lista, no el valor que se guarda.
+const moodLabel = ({ emoji, label }) => `${emoji} ${label}`;
 const MOOD_PROMPT = `¿Cómo te quedaste con este corte?
 
-1️⃣ 😡 Arrecho
-2️⃣ 😢 Triste
-3️⃣ 😤 Frustrado
-4️⃣ 😐 Normal
-5️⃣ 😊 Feliz
+${MOOD_OPTIONS.map((mood, i) => `${i + 1}️⃣ ${moodLabel(mood)}`).join('\n')}
 
-_Responde con un número del 1 al 5. Sin esto no se cierra el registro._`;
+_Responde con un número del 1 al ${MOOD_OPTIONS.length}. Sin esto no se cierra el registro._`;
 
-const MOOD_MAP = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5 };
-const MOOD_LABELS = { 1: '😡 Arrecho', 2: '😢 Triste', 3: '😤 Frustrado', 4: '😐 Normal', 5: '😊 Feliz' };
+const MOOD_MAP = Object.fromEntries(MOOD_OPTIONS.map((mood, i) => [String(i + 1), mood.value]));
+const MOOD_LABELS = Object.fromEntries(MOOD_OPTIONS.map(mood => [mood.value, moodLabel(mood)]));
 
 const REMINDERS = [
   {

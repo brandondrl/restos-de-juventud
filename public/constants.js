@@ -24,14 +24,6 @@ const ICONS = {
     pencil:   `<svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
 };
 
-const MOOD_OPTIONS = [
-    { value: 1, emoji: '😡', label: 'Arrecho',   color: '#ef4444' },
-    { value: 2, emoji: '😢', label: 'Triste',    color: '#f97316' },
-    { value: 3, emoji: '😤', label: 'Frustrado', color: '#f59e0b' },
-    { value: 4, emoji: '😐', label: 'Normal',    color: '#84cc16' },
-    { value: 5, emoji: '😊', label: 'Feliz',     color: '#22c55e' },
-];
-
 const HISTORY_PAGE_SIZE = 20;
 const ZONE_OPTIONS = ['Norte', 'Centro', 'Sur', 'Este', 'Oeste'];
 

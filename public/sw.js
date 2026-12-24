@@ -1,13 +1,13 @@
 // La app guardada en el teléfono: abre sin esperar a la red. /api/ nunca se guarda aquí.
 // SHELL_VERSION es la huella de los archivos: `npm run shell` la actualiza y api/__tests__/instant.test.js la vigila.
-const SHELL_VERSION = 'ba2c0099ce3e';
+const SHELL_VERSION = 'bc293f52772e';
 const SHELL_PREFIX = 'rdj-shell-';
 const SHELL_CACHE = SHELL_PREFIX + SHELL_VERSION;
 const SHELL_FILES = [
   '/', '/style.css', '/favicon.svg', '/lib/notyf.min.css', '/lib/notyf.min.js',
   '/constants.js', '/timezone.js',
   '/engine/core.js', '/engine/heatmap.js', '/engine/duration.js', '/engine/recovery.js', '/engine/onset.js', '/engine/chance.js',
-  '/engine/fluctuations.js', '/engine/text.js', '/engine/forecast.js', '/engine/answer.js', '/engine/statistics.js',
+  '/engine/fluctuations.js', '/engine/text.js', '/engine/forecast.js', '/engine/answer.js', '/engine/moods.js', '/engine/statistics.js',
   '/charts.js', '/chart-data.js', '/helpers.js', '/state.js', '/api.js', '/ui.js', '/app.js',
 ];
 

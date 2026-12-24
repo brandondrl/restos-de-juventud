@@ -67,7 +67,7 @@ describe('registro', () => {
     jest.setSystemTime(+T0 + 400 * MINUTE);
     await say('4');
     expect(state.outages).toHaveLength(1);
-    expect(state.outages[0]).toMatchObject({ duration_minutes: 360, mood: 4, type: 'corte' });
+    expect(state.outages[0]).toMatchObject({ duration_minutes: 360, mood: 6, type: 'corte' });
     expect(state.active).toBeNull();
     expect(lastText()).toMatch(/Duración: \*6h\*/);
   });

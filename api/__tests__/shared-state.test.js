@@ -144,9 +144,9 @@ describe('cerrar: gana el primero', () => {
     await closeFromWeb(web, 1);
     await wait(20);
     expect(saved()).toEqual([first]);
-    expect(first).toMatchObject({ mood: 4 });
+    expect(first).toMatchObject({ mood: 6 });
     expect(web.state.activeOutage).toBeNull();
-    expect(web.state.outages[0]).toMatchObject({ id: 'previo', mood: 4 });
+    expect(web.state.outages[0]).toMatchObject({ id: 'previo', mood: 6 });
     expect(web.toasts[0]).toMatch(/ya estaba cerrado/);
   });
 

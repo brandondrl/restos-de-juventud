@@ -1,8 +1,9 @@
 // Totales y récords del historial (hora de Caracas).
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory(require('../timezone.js'), require('./core.js'), require('./heatmap.js'));
-    else Object.assign(root, factory(root, root, root));
-}(typeof self !== 'undefined' ? self : this, function (tz, core, heatmaps) {
+    if (typeof module === 'object' && module.exports) module.exports = factory(require('../timezone.js'), require('./core.js'), require('./heatmap.js'), require('./moods.js'));
+    else Object.assign(root, factory(root, root, root, root));
+}(typeof self !== 'undefined' ? self : this, function (tz, core, heatmaps, moods) {
+    const { MOOD_OPTIONS } = moods;
     const { getTodayStartUTC, getWeekStartUTC, getMonthStartUTC, getYearStartUTC, caracasToDateString } = tz;
     const { DAY_MS, isCompletedCorte, isFluctuation, sumMinutes } = core;
     const { getHourlySlots } = heatmaps;
@@ -60,7 +61,7 @@
 
     // Cómo quedaste en los últimos cortes: { counts: { ánimo: veces }, total, main: el más repetido (si empatan, el más reciente) }.
     function getMoodSummary(outages) {
-        const recent = outages.filter(o => o.mood && isCompletedCorte(o))
+        const recent = outages.filter(o => MOOD_OPTIONS.some(({ value }) => value === o.mood) && isCompletedCorte(o))
             .sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, MOOD_SAMPLE).map(o => o.mood);
         if (!recent.length) return null;
         const counts = {};
