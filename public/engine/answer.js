@@ -1,4 +1,4 @@
-// La respuesta de un día (¿se va?, ¿a qué hora?, ¿cuándo vuelve?) ya redactada: la web y el bot solo le dan formato.
+// La respuesta de un día (¿se va?, ¿a qué hora?) ya redactada: la web y el bot solo le dan formato.
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
         module.exports = factory(require('../timezone.js'), require('./core.js'), require('./onset.js'), require('./chance.js'), require('./text.js'), require('./forecast.js'),
@@ -11,13 +11,13 @@
     const { getDayChance } = chances;
     const { buildForecastForDay } = forecasts;
     const { getFluctuationWindow, getFluctuationBurst } = fluctuations;
-    const { formatDuration, planText, chanceText, quietText, riskHoursText, peakHourText, peakBasisText, forecastStatusText, fluctuationWindowText, fluctuationBurstText,
+    const { formatDuration, planLines, chanceText, quietText, riskHoursText, peakHourText, peakBasisText, forecastStatusText, fluctuationWindowText, fluctuationBurstText,
         ESTIMATE_NOTICE, SAFE_TOMORROW_TEXT } = text;
 
     const status = (tone, { title, detail }) => ({ tone, title, detail, lines: [], peak: '', notice: '', extra: [] });
 
     function fullAnswer({ forecast, ranges, plan, chance, day, dayWord }) {
-        const lines = plan ? Object.values(planText(plan, chance.level)) : [riskHoursText(ranges)];
+        const lines = plan ? planLines(plan, chance.level) : [riskHoursText(ranges)];
         return {
             tone: { baja: 'good', media: 'warn', alta: 'bad' }[chance.level],
             title: `${chanceText(chance, dayWord)}.`,

@@ -6,7 +6,7 @@
     else Object.assign(root, factory(root, root));
 }(typeof self !== 'undefined' ? self : this, function (core, durations) {
     const { DAY_MS, MAX_PAST_CALM_DAYS, pastCortes, hourSimilarity } = core;
-    const { FULL_OUTAGE_MINUTES, getTypicalDuration, hourOfDay } = durations;
+    const { FULL_OUTAGE_MINUTES, hourOfDay } = durations;
 
     const ONSET_WINDOW_DAYS = 120;
     const ONSET_HALF_LIFE_DAYS = 28;
@@ -14,6 +14,9 @@
     const ONSET_MIN_SAMPLES = 8;
     const ONSET_SHARE = 0.55;
     const ONSET_MIN_REMAINING = 0.05;
+    // Dentro de una franja ancha, las horas seguidas en que más se va. Una sola hora acertaba 12 de cada 100 veces; tres, 38 (al azar, 32).
+    const LIKELIEST_HOURS = 3;
+    const LIKELIEST_MIN_WINDOW_HOURS = 5;
     // Los cortes van rotando de turno: pesa el doble lo que pasó tras un corte a una hora parecida a la del último.
     const ROTATION_HOURS = 3;
     const ROTATION_MAX_GAP_DAYS = 4;
@@ -60,8 +63,7 @@
 
     // La franja más corta que reúne algo más de la mitad de los inicios, [primera hora, última hora], desde `fromHour`
     // (lo que ya pasó del día no cuenta). null si faltan cortes o si a esta hora ya casi nunca se va.
-    function getLikelyOnset(outages, now = new Date(), fromHour = 0) {
-        const weights = onsetWeights(outages, new Date(now));
+    function shortestWindow(weights, fromHour) {
         if (!weights) return null;
         const remaining = sum(weights.slice(fromHour));
         if (remaining < sum(weights) * ONSET_MIN_REMAINING) return null;
@@ -76,15 +78,23 @@
         return null;
     }
 
-    // Lo que la app responde: entre qué horas se iría y entre qué horas volvería (minutos desde las 00:00 de ese día).
+    const getLikelyOnset = (outages, now = new Date(), fromHour = 0) => shortestWindow(onsetWeights(outages, new Date(now)), fromHour);
+
+    // Las horas seguidas con más inicios dentro de la franja, o null si la franja ya es corta y diría casi lo mismo.
+    function likeliestHours(weights, [first, last]) {
+        if (last - first + 1 < LIKELIEST_MIN_WINDOW_HOURS) return null;
+        const shareFrom = start => sum(weights.slice(start, start + LIKELIEST_HOURS));
+        let best = first;
+        for (let start = first + 1; start + LIKELIEST_HOURS <= last + 1; start++) if (shareFrom(start) > shareFrom(best)) best = start;
+        return [best * 60, (best + LIKELIEST_HOURS) * 60];
+    }
+
+    // Lo que la app responde, en minutos desde las 00:00 de ese día: entre qué horas se iría (`leaves`) y, si la franja
+    // es ancha, en qué parte es más probable (`likeliest`). La hora de llegada se dice al marcar el corte.
     function getDayPlan(outages, now = new Date(), fromHour = 0) {
-        const range = getLikelyOnset(outages, now, fromHour);
-        const typical = range && getTypicalDuration(outages, now);
-        if (!typical) return null;
-        const leaves = [range[0] * 60, (range[1] + 1) * 60];
-        // De 10 en 10 minutos y hacia afuera: "entre las 5:00pm y 9:20pm", no "las 5:01pm".
-        const returns = [Math.floor((leaves[0] + typical.low) / 10) * 10, Math.ceil((leaves[1] + typical.high) / 10) * 10];
-        return { leaves, returns };
+        const weights = onsetWeights(outages, new Date(now));
+        const range = shortestWindow(weights, fromHour);
+        return range && { leaves: [range[0] * 60, (range[1] + 1) * 60], likeliest: likeliestHours(weights, range) };
     }
 
     return { getOnsetShares, getLikelyOnset, getDayPlan, onsetShareLeft };

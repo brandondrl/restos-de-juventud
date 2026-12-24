@@ -57,7 +57,7 @@ const STRINGS = {
   linked: (u) => `✅ Cuenta *@${u}* vinculada.\n\nYa puedes usar los comandos. Manda /ayuda para verlos.`,
   invalidToken: `❌ Código inválido o expirado.\n\nGenera uno nuevo desde tu perfil en la app.`,
   notLinked: `🔗 Tu cuenta no está vinculada.\n\nEntra a la app, abre tu perfil y toca *Vincular Telegram* para obtener un código de acceso.`,
-  outageStarted: (t, summary) => `⚡ Corte registrado a *${t}*\n${summary}\nUsa /volvio cuando regrese la luz.`,
+  outageStarted: (t, back, summary) => `⚡ Corte registrado a *${t}*${back}\n\n${summary}\nUsa /volvio cuando regrese la luz.`,
   outageAlreadyActive: (t) => `⚠️ Ya tienes un corte activo desde *${t}*\n\nUsa /volvio cuando regrese la luz.`,
   askMood: MOOD_PROMPT,
   outageEnded: (d, mood, summary) => `💡 Luz de vuelta. Duración: *${d}*\nEstado: ${MOOD_LABELS[mood]}\n\n${summary}`,

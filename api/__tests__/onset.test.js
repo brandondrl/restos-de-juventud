@@ -44,12 +44,24 @@ it('sin cortes suficientes no inventa: los breves y los que no han terminado no 
   expect(engine.getDayPlan([], at(0))).toBeNull();
 });
 
-it('la hora de regreso no finge precisión: va de 10 en 10 minutos y nunca estrecha la franja', () => {
-  const outages = daily(14).map(o => ({ ...o, duration_minutes: 363 }));
-  const { leaves, returns } = engine.getDayPlan(outages, at(0));
-  expect(returns.map(minutes => minutes % 10)).toEqual([0, 0]);
-  expect(returns[0]).toBeLessThanOrEqual(leaves[0] + 363);
-  expect(returns[1]).toBeGreaterThanOrEqual(leaves[1] + 363);
+it('en una franja ancha señala las 3 horas en que más se va; en una corta calla', () => {
+  const wide = daily(i => (i % 5 ? 8 + (i % 12) : 13)); // de 8 a 19, y algo más a la 1
+  const { leaves, likeliest } = engine.getDayPlan(wide, at(0));
+  expect(leaves[1] - leaves[0]).toBeGreaterThanOrEqual(300);
+  expect(likeliest[1] - likeliest[0]).toBe(180);
+  expect(likeliest[0]).toBeGreaterThanOrEqual(leaves[0]);
+  expect(likeliest[1]).toBeLessThanOrEqual(leaves[1]);
+  expect(likeliest[0]).toBeLessThanOrEqual(13 * 60);
+  expect(likeliest[1]).toBeGreaterThan(13 * 60);
+  expect(engine.getDayPlan(daily(14), at(0)).likeliest).toBeNull();
+});
+
+it('lo más pendiente nunca es una hora que ya pasó', () => {
+  const outages = daily(i => 8 + (i % 12));
+  for (let hour = 0; hour < 24; hour++) {
+    const plan = engine.getDayPlan(outages, at(hour), hour);
+    if (plan && plan.likeliest) expect(plan.likeliest[0]).toBeGreaterThanOrEqual(hour * 60);
+  }
 });
 
 it('los cortes rotan: pesa más lo que pasó tras un corte a una hora parecida', () => {
@@ -60,17 +72,13 @@ it('los cortes rotan: pesa más lo que pasó tras un corte a una hora parecida',
 });
 
 describe('frases', () => {
-  const plan = (...args) => Object.values(engine.planText({ leaves: args.slice(0, 2), returns: args.slice(2) }));
+  const plan = (leaves, likeliest = null, level = 'alta') => engine.planLines({ leaves, likeliest }, level);
 
   it('dice las horas cortas, con am y pm', () => {
-    expect(plan(14 * 60, 18 * 60, 19 * 60 + 30, 24 * 60 + 5)).toEqual([
-      'Se iría entre las 2:00pm y 6:00pm',
-      'Volvería entre las 7:30pm y 12:05am',
-    ]);
-    expect(plan(60, 5 * 60, 12 * 60, 13 * 60)).toEqual([
-      'Se iría entre la 1:00am y 5:00am', 'Volvería entre el mediodía y 1:00pm',
-    ]);
-    expect(plan(20 * 60, 24 * 60, 25 * 60, 30 * 60)[0]).toBe('Se iría entre las 8:00pm y la medianoche');
+    expect(plan([14 * 60, 19 * 60], [15 * 60, 18 * 60])).toEqual(['Se iría entre las 2:00pm y 7:00pm', 'Más pendiente entre las 3:00pm y 6:00pm']);
+    expect(plan([9 * 60, 15 * 60], [9 * 60, 12 * 60])[1]).toBe('Más pendiente entre las 9:00am y el mediodía');
+    expect(plan([60, 5 * 60], null, 'baja')).toEqual(['Si se va, sería entre la 1:00am y 5:00am']);
+    expect(plan([20 * 60, 24 * 60])).toEqual(['Se iría entre las 8:00pm y la medianoche']);
   });
 
   it('cada hora del día se dice de una sola manera', () => {
@@ -79,11 +87,24 @@ describe('frases', () => {
   });
 
   it('nada de jerga: ni porcentajes, ni márgenes, ni "riesgo significativo" en las respuestas', () => {
-    const { title, body } = engine.alertText('morning', { plan: { leaves: [840, 1080], returns: [1170, 1440] }, chance: { level: 'alta' }, ranges: [[10, 23]], peakHour: 19 });
+    const { title, body } = engine.alertText('morning', { plan: { leaves: [840, 1140], likeliest: [840, 1020] }, chance: { level: 'alta' }, ranges: [[10, 23]], peakHour: 19 });
     const chances = ['baja', 'media', 'alta'].flatMap(level => [false, true].map(again => engine.chanceText({ level, again })));
-    const texts = [...chances, ...plan(840, 1080, 1170, 1440), engine.ESTIMATE_NOTICE, engine.SAFE_TOMORROW_TEXT, engine.peakHourText({ peakHour: 19 }), title, body];
+    const texts = [...chances, ...plan([840, 1140], [840, 1020]), engine.ESTIMATE_NOTICE, engine.SAFE_TOMORROW_TEXT, engine.peakHourText({ peakHour: 19 }), title, body];
     texts.forEach(text => expect(text).not.toMatch(/%|margen|probabilidad|significativo|modelo|históric/i));
   });
+});
+
+it('antes del corte no se dice a qué hora volvería: ni en el aviso, ni en la web, ni en los comandos', () => {
+  const now = new Date();
+  const outages = daily(i => 8 + (i % 12), +getTodayStartUTC());
+  const { app, state, html } = loadApp();
+  state.outages = outages;
+  state._cacheVersion++;
+  app.setCurrentTab('dashboard');
+  const morning = engine.alertText('morning', { plan: engine.getDayPlan(outages, now), chance: { level: 'alta' }, ranges: [], peakHour: 14 });
+  expect(morning.lines).toEqual([expect.stringMatching(/^Se iría entre /), expect.stringMatching(/^Más pendiente entre /)]);
+  [html(), morning.body, risk.buildTodayRiskMessage(outages, null, now), risk.buildTomorrowRiskMessage(outages, now)]
+    .forEach(text => expect(text).not.toMatch(/Volvería|Se estima que llegue/));
 });
 
 describe('ayer', () => {
@@ -116,7 +137,7 @@ describe('web y bot dicen lo mismo, palabra por palabra', () => {
   app.setCurrentTab('dashboard');
 
   it.each([['/manana', () => risk.buildTomorrowRiskMessage(outages, now)], ['/probabilidad', () => risk.buildTodayRiskMessage(outages, null, now)]])('%s', (_, build) => {
-    const phrases = build().split('\n').map(line => line.replace(/^[^\wÁ-ú]+|[*_]/gu, '').trim()).filter(line => /iría|Volvería|Hora pico|Es lo más|Hoy tocaba|Ayer/.test(line) && !/Predicción/.test(line));
+    const phrases = build().split('\n').map(line => line.replace(/^[^\wÁ-ú]+|[*_]/gu, '').trim()).filter(line => /iría|Más pendiente|Hora pico|Es lo más|Hoy tocaba|Ayer/.test(line) && !/Predicción/.test(line));
     expect(phrases.length).toBeGreaterThan(0);
     phrases.forEach(phrase => expect(html()).toContain(phrase));
   });

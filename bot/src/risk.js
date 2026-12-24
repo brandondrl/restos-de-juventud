@@ -17,7 +17,7 @@ function formatAnswer({ title, detail, lines, peak, notice, extra }, { heading =
     ...(heading ? [`🔮 *${heading}*`, ''] : []),
     `*${title}*`,
     ...(detail ? [detail] : []),
-    ...(lines.length ? ['', ...lines.map((line, i) => `${i ? '💡' : '⚡'} *${line}*`)] : []),
+    ...(lines.length ? ['', ...lines.map((line, i) => `${i ? '👀' : '⚡'} *${line}*`)] : []),
     ...(peak ? [`📈 ${peak}`] : []),
     ...(notice ? ['', `_${notice}_`, '', ...extra] : []),
     ...(yesterday ? ['', engine.yesterdayText(yesterday)] : []),
