@@ -1,7 +1,7 @@
 // Cambio de contraseña con enlace de un solo uso.
 const bcrypt = require('bcryptjs');
 const { requireAuth, clearCookie, telegramToken } = require('../_auth');
-const { badRequest, notFound, forbidden, log } = require('../_http');
+const { badRequest, unauthorized, notFound, forbidden, log } = require('../_http');
 const { randomCode, isAdmin, isInternalRequest } = require('../_security');
 const { getClientIp, isRateLimited, recordAttempt } = require('../_rate-limit');
 const { validatePassword } = require('../_validation');
@@ -13,11 +13,16 @@ const RESET_CODE_MS = 15 * 60 * 1000;
 const RESET_LIMIT = 10;
 const DEFAULT_HOST = 'restos-de-juventud.vercel.app';
 
-async function saveResetCode(sql, userId) {
+// null si la sesión que lo pide dejó de valer mientras tanto. El administrador no lleva versión.
+async function saveResetCode(sql, userId, sessionVersion = null) {
   const token = randomCode(RESET_CODE_LENGTH);
   const expiresAt = new Date(Date.now() + RESET_CODE_MS).toISOString();
-  await sql`UPDATE users SET reset_token = ${token}, reset_token_expires_at = ${expiresAt} WHERE id = ${userId}`;
-  return token;
+  const [saved] = await sql`
+    UPDATE users SET reset_token = ${token}, reset_token_expires_at = ${expiresAt}
+    WHERE id = ${userId} AND (${sessionVersion}::int IS NULL OR session_version = ${sessionVersion}::int)
+    RETURNING id
+  `;
+  return saved ? token : null;
 }
 
 // Solo el bot: entrega el enlace en el chat vinculado (vincular otro pide la contraseña).
@@ -25,7 +30,8 @@ async function createResetCode(req, res, sql) {
   if (!isInternalRequest(req)) return forbidden(res);
   const user = await requireAuth(req, res);
   if (!user) return undefined;
-  return res.json({ token: await saveResetCode(sql, user.id) });
+  const token = await saveResetCode(sql, user.id, user.v || 0);
+  return token ? res.json({ token }) : unauthorized(res);
 }
 
 async function resetPassword(req, res, sql) {
@@ -48,7 +54,8 @@ async function resetPassword(req, res, sql) {
     return badRequest(res, 'Token inválido o expirado');
   }
   const hash = await bcrypt.hash(password, 10);
-  const [updated] = await setPassword(sql, user.id, hash);
+  const [updated] = await setPassword(sql, user.id, hash, { resetToken: token });
+  if (!updated) return badRequest(res, 'Token inválido o expirado');
   await renewBotSession(updated);
   clearCookie(res);
   log('info', 'auth.reset_password.success', { userId: user.id });
@@ -86,6 +93,7 @@ async function adminResetPassword(req, res, sql) {
   if (!target) return notFound(res, 'Usuario no encontrado');
 
   const token = await saveResetCode(sql, userId);
+  if (!token) return notFound(res, 'Usuario no encontrado');
   const host = req.headers['x-forwarded-host'] || req.headers.host || DEFAULT_HOST;
   const protocol = req.headers['x-forwarded-proto'] || 'https';
   const resetUrl = `${protocol}://${host}?reset=${token}&user=${encodeURIComponent(target.username)}`;

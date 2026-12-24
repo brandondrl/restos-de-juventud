@@ -19,6 +19,9 @@ beforeEach(async () => {
   mockSql.mockReset();
   mockSql.mockImplementation(async (parts, ...values) => {
     const text = parts.join('?').replace(/\s+/g, ' ').trim();
+    // Las escrituras que exigen la versión o el código no encuentran la fila si ya cambiaron.
+    const asked = (text.match(/session_version = \?(?!.*session_version = \?)/) && text.startsWith('UPDATE')) ? values.filter(Number.isInteger).pop() : undefined;
+    if (asked !== undefined && asked !== user.session_version) return [];
     if (/^UPDATE users SET password_hash/.test(text)) {
       expect(text).toMatch(/reset_token = NULL.*telegram_link_token = NULL/);
       Object.assign(user, { password_hash: values[0], session_version: user.session_version + 1 });
@@ -74,6 +77,33 @@ it('una sesión que se renueva justo mientras cambia la contraseña no recibe la
   });
   const res = await call(auth, signToken({ id: 'u1', username: 'ana', v: 0 }), { method: 'POST', query: { action: 'refresh' } });
   expect([res.statusCode, res.headers['Set-Cookie']]).toEqual([401, undefined]);
+});
+
+describe('la contraseña cambia mientras una sesión vieja hace otra cosa', () => {
+  const bump = () => { // el cambio entra después de comprobar la sesión y antes de escribir
+    const real = mockSql.getMockImplementation();
+    mockSql.mockImplementation(async (parts, ...values) => {
+      if (/^\s*UPDATE/.test(parts.join('?')) && !/SET city|is_public/.test(parts.join('?'))) user.session_version += 1;
+      return real(parts, ...values);
+    });
+  };
+  const old = () => signToken({ id: 'u1', username: 'ana', v: 0 });
+
+  it('no puede cambiarla otra vez ni recibir una sesión nueva', async () => {
+    bump();
+    const res = await change(old());
+    expect([res.statusCode, res.headers['Set-Cookie']]).toEqual([401, undefined]);
+  });
+  it('no recibe un código para vincular Telegram', async () => {
+    bump();
+    const res = await call(auth, old(), { method: 'POST', query: { action: 'telegram-token' }, body: { password: 'vieja123' } });
+    expect([res.statusCode, res.body.token]).toEqual([401, undefined]);
+  });
+  it('no recibe un código para recuperar la cuenta', async () => {
+    bump();
+    const res = await call(auth, null, { method: 'POST', query: { action: 'reset-token' }, headers: { cookie: `auth=${old()}`, 'x-internal-secret': 'interno' } });
+    expect([res.statusCode, res.body.token]).toEqual([401, undefined]);
+  });
 });
 
 it('si la contraseña actual es incorrecta no se cierra nada', async () => {

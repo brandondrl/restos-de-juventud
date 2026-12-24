@@ -17,13 +17,16 @@ async function checkCurrentPassword(sql, userId, password) {
 }
 
 // Cierra todas las sesiones abiertas y anula los códigos pendientes de recuperar la cuenta o vincular Telegram.
-function setPassword(sql, userId, hash) {
+// Exige lo que autorizó el cambio (la versión de la sesión o el código de recuperar): si otro cambio se adelantó, no devuelve fila.
+function setPassword(sql, userId, hash, { sessionVersion = null, resetToken = null }) {
   return sql`
     UPDATE users
     SET password_hash = ${hash}, session_version = session_version + 1,
         reset_token = NULL, reset_token_expires_at = NULL,
         telegram_link_token = NULL, telegram_link_token_expires_at = NULL
     WHERE id = ${userId}
+      AND (${sessionVersion}::int IS NULL OR session_version = ${sessionVersion}::int)
+      AND (${resetToken}::text IS NULL OR reset_token = ${resetToken}::text)
     RETURNING id, username, session_version, telegram_chat_id
   `;
 }

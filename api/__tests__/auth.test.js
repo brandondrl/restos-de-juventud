@@ -242,7 +242,7 @@ describe('telegram-token', () => {
 
   it('returns token and expiry on success', async () => {
     jest.spyOn(bcrypt, 'compare').mockResolvedValueOnce(true);
-    mockSql.mockResolvedValueOnce([{ password_hash: 'hash' }]);
+    mockSql.mockResolvedValueOnce([{ password_hash: 'hash' }]).mockResolvedValueOnce([{ id: 'x' }]);
     __setMockUser({ id: '1', username: 'test' });
     const req = { method: 'POST', query: { action: 'telegram-token' }, body: { password: 'clave1' }, headers: {} };
     const res = mockRes();
@@ -461,7 +461,7 @@ describe('admin-reset-password', () => {
   it('returns resetUrl and token on success without telegram', async () => {
     __setMockUser({ id: 'admin1', username: 'brandon' });
     mockSql.mockResolvedValueOnce([{ id: 'target1', username: 'fulano', telegram_chat_id: null }]);
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const req = { method: 'POST', query: { action: 'admin-reset-password' }, body: { userId: 'target1' }, headers: { host: 'test.vercel.app' } };
     const res = mockRes();
     await handler(req, res);
@@ -478,7 +478,7 @@ describe('admin-reset-password', () => {
     config.BOT_URL = 'https://restos-bot.test.workers.dev';
     config.WEBHOOK_SECRET = 'webhook-secret';
     mockSql.mockResolvedValueOnce([{ id: 'target1', username: 'fulano', telegram_chat_id: '12345' }]);
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const req = { method: 'POST', query: { action: 'admin-reset-password' }, body: { userId: 'target1' }, headers: { host: 'test.vercel.app' } };
     const res = mockRes();
     await handler(req, res);
@@ -502,7 +502,7 @@ describe('admin-reset-password', () => {
     config.BOT_URL = 'https://restos-bot.test.workers.dev';
     config.WEBHOOK_SECRET = 'webhook-secret';
     mockSql.mockResolvedValueOnce([{ id: 'target1', username: 'fulano', telegram_chat_id: null }]);
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const req = { method: 'POST', query: { action: 'admin-reset-password' }, body: { userId: 'target1' }, headers: { host: 'test.vercel.app' } };
     const res = mockRes();
     await handler(req, res);
@@ -519,7 +519,7 @@ describe('admin-reset-password', () => {
     config.WEBHOOK_SECRET = 'webhook-secret';
     global.fetch = jest.fn().mockResolvedValue({ ok: false });
     mockSql.mockResolvedValueOnce([{ id: 'target1', username: 'fulano', telegram_chat_id: '12345' }]);
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const req = { method: 'POST', query: { action: 'admin-reset-password' }, body: { userId: 'target1' }, headers: { host: 'test.vercel.app' } };
     const res = mockRes();
     await handler(req, res);
@@ -534,7 +534,7 @@ describe('admin-reset-password', () => {
     config.BOT_URL = 'https://restos-bot.test.workers.dev';
     config.WEBHOOK_SECRET = 'webhook-secret';
     mockSql.mockResolvedValueOnce([{ id: 'target1', username: 'fulano', telegram_chat_id: '12345' }]);
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     const req = { method: 'POST', query: { action: 'admin-reset-password' }, body: { userId: 'target1' }, headers: { host: 'test.vercel.app' } };
     const res = mockRes();
@@ -546,7 +546,7 @@ describe('admin-reset-password', () => {
   it('logs via=manual when user has no telegram', async () => {
     __setMockUser({ id: 'admin1', username: 'brandon' });
     mockSql.mockResolvedValueOnce([{ id: 'target1', username: 'fulano', telegram_chat_id: null }]);
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     const req = { method: 'POST', query: { action: 'admin-reset-password' }, body: { userId: 'target1' }, headers: { host: 'test.vercel.app' } };
     const res = mockRes();
@@ -655,7 +655,7 @@ describe('reset-token', () => {
 
   it('returns a token on success', async () => {
     __setMockUser({ id: '1', username: 'test' });
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const req = { method: 'POST', query: { action: 'reset-token' }, body: {}, headers: BOT };
     const res = mockRes();
     await handler(req, res);
@@ -696,7 +696,7 @@ describe('reset-password', () => {
   it('returns ok on a valid token', async () => {
     mockSql.mockResolvedValueOnce([{ id: '1' }]);
     jest.spyOn(bcrypt, 'hash').mockResolvedValueOnce('newhash');
-    mockSql.mockResolvedValueOnce([]);
+    mockSql.mockResolvedValueOnce([{ id: 'x' }]);
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     const req = { method: 'POST', query: { action: 'reset-password' }, body: { token: 'GOODTOKEN', password: '123456' }, headers: {} };
     const res = mockRes();

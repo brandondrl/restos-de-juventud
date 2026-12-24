@@ -18,7 +18,13 @@ async function createLinkCode(req, res, sql) {
   if (denied) return res.status(denied.status).json({ error: denied.message });
   const token = randomCode(LINK_CODE_LENGTH);
   const expiresAt = new Date(Date.now() + LINK_CODE_MS).toISOString();
-  await sql`UPDATE users SET telegram_link_token = ${token}, telegram_link_token_expires_at = ${expiresAt} WHERE id = ${user.id}`;
+  // La versión se exige al escribir: si la contraseña cambió mientras tanto, esta sesión ya no puede vincular.
+  const [saved] = await sql`
+    UPDATE users SET telegram_link_token = ${token}, telegram_link_token_expires_at = ${expiresAt}
+    WHERE id = ${user.id} AND session_version = ${user.v || 0}
+    RETURNING id
+  `;
+  if (!saved) return unauthorized(res);
   return res.json({ token, expiresAt });
 }
 
