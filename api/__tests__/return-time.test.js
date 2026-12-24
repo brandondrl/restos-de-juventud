@@ -19,28 +19,16 @@ const say = (durations, elapsed, now = NOW) => {
 };
 
 describe('texto de la hora de regreso', () => {
-  it('da una hora del reloj y un rango', () => {
-    expect(say([330, 345, 360, 360, 375, 390], 60)).toEqual({
-      title: 'Suele volver cerca de las 5:00pm',
-      detail: 'Normalmente vuelve entre las 4:38pm y 5:23pm.',
-    });
-  });
-
-  it('con menos de 5 cortes no promete un rango: medido, ahí acertaba 4 de cada 10', () => {
-    expect(engine.getReturnEstimate(cortes([350, 360, 370, 380]), 60, NOW).remainingRange).toBeNull();
-    expect(say([350, 360, 370, 380], 60).detail).toBe('');
-  });
-
-  it('si todos duraron igual no repite la misma hora dos veces', () => {
-    expect(say([360, 360, 360, 360, 360], 60).detail).toBe('');
+  it('da una sola hora del reloj, sin rango', () => {
+    expect(say([330, 345, 360, 360, 375, 390], 60)).toEqual({ title: 'Se estima que llegue a las 5:00pm', detail: '' });
   });
 
   it('a la una dice "la", no "las"', () => {
-    expect(say([130, 130, 130, 130, 130], 60, new Date('2026-06-16T04:00:00Z')).title).toBe('Suele volver cerca de la 1:10am');
+    expect(say([130, 130, 130, 130, 130], 60, new Date('2026-06-16T04:00:00Z')).title).toBe('Se estima que llegue a la 1:10am');
   });
 
   it('en un apagón de días da también la fecha', () => {
-    expect(say(Array(5).fill(3 * 1440), 60).title).toBe('Suele volver cerca del 18/6 a las 11:00am');
+    expect(say(Array(5).fill(3 * 1440), 60).title).toBe('Se estima que llegue el 18/6 a las 11:00am');
   });
 
   it('si ya duró más que casi todos, o faltan registros, lo dice en vez de inventar una hora', () => {
@@ -49,13 +37,10 @@ describe('texto de la hora de regreso', () => {
     expect(say([], 60)).toBeNull();
   });
 
-  it('el rango contiene la hora estimada y nunca queda en el pasado', () => {
+  it('la hora estimada nunca queda en el pasado', () => {
     [0, 60, 200, 350].forEach(elapsed => {
-      const { remainingMinutes, remainingRange: [first, last] } = engine.getReturnEstimate(cortes([90, 200, 340, 355, 360, 372, 380, 500]), elapsed, NOW)
-        || { remainingMinutes: 0, remainingRange: [0, 0] };
-      expect(first).toBeGreaterThanOrEqual(0);
-      expect(first).toBeLessThanOrEqual(remainingMinutes);
-      expect(remainingMinutes).toBeLessThanOrEqual(last);
+      const estimate = engine.getReturnEstimate(cortes([90, 200, 340, 355, 360, 372, 380, 500]), elapsed, NOW);
+      expect(estimate.remainingMinutes).toBeGreaterThanOrEqual(0);
     });
   });
 
@@ -83,17 +68,17 @@ describe('en la web', () => {
 
   it('la hora se ve en Registrar y en el panel; los porcentajes siguen, plegados', () => {
     const { app, html } = withOutage(60);
-    expect(html()).toMatch(/Suele volver cerca de/);
+    expect(html()).toMatch(/Se estima que llegue a/);
     expect(html()).toMatch(/<details>[\s\S]*Qué tan probable es que vuelva en[\s\S]*5h[\s\S]*<\/details>/);
     app.setCurrentTab('dashboard');
-    expect(html()).toMatch(/Suele volver cerca de/);
+    expect(html()).toMatch(/Se estima que llegue a/);
   });
 
   it('el mensaje de WhatsApp lleva la hora y el enlace, sin usuario, ciudad ni zona', () => {
     const { app, html } = withOutage(60);
     app.updateAuthState('currentUser', { id: 'u1', username: 'ana_privada', city: 'Cabudare', zone: 'Los Cedros', is_public: true });
     app.render();
-    expect(message(html())).toMatch(/^⚡ Se me fue la luz a las? \d+:\d\d[ap]m\. Suele volver cerca de .+ https:\/\/restos-de-juventud\.vercel\.app$/);
+    expect(message(html())).toMatch(/^⚡ Se me fue la luz a las? \d+:\d\d[ap]m\. Se estima que llegue a .+ https:\/\/restos-de-juventud\.vercel\.app$/);
     expect(message(html())).not.toMatch(/ana_privada|Cabudare|Los Cedros/);
   });
 

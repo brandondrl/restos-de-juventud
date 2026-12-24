@@ -84,21 +84,10 @@
         return minutes >= DAY_MINUTES ? `el ${shortDate(time)} a ${spokenTime(time)}` : spokenTime(time);
     }
 
-    // Entre dentro de N y de M minutos.
-    function betweenFromNow([first, last], now) {
-        if (last >= DAY_MINUTES) return `entre ${clockIn(first, now)} y ${clockIn(last, now)}`;
-        const clock = minutes => { const time = new Date(+new Date(now) + minutes * 60000); return [caracasGetHours(time), caracasGetMinutes(time)]; };
-        return betweenText(clock(first), clock(last));
-    }
-
     // Cuándo vuelve la luz, con los resultados de getReturnEstimate y getTypicalDuration. null si no hay cortes previos.
     function returnText(estimate, typical, elapsedMinutes, now = new Date()) {
         if (estimate) {
-            const range = estimate.remainingRange;
-            return {
-                title: `Suele volver cerca de ${clockIn(estimate.remainingMinutes, now)}`.replace('de el ', 'del '),
-                detail: !range || range[0] === range[1] ? '' : `Normalmente vuelve ${betweenFromNow(range, now)}.`,
-            };
+            return { title: `Se estima que llegue ${clockIn(estimate.remainingMinutes, now).replace(/^la/, 'a la')}`, detail: '' };
         }
         if (!typical) return null;
         return elapsedMinutes > typical.minutes
@@ -106,14 +95,12 @@
             : { title: 'Aún no sabemos a qué hora vuelve', detail: 'Anota unos cortes más y te lo decimos.' };
     }
 
-    // Las dos respuestas de la app, a partir de getDayPlan.
-    function planText({ leaves, returns }, level) {
-        // Con cortes de un día o más, una hora suelta no diría de qué día es.
-        const [low, high] = returns.map((minutes, i) => Math.round((minutes - leaves[i]) / 60));
-        return {
-            leaves: `${level === 'baja' ? 'Si se va, sería' : 'Se iría'} ${betweenMinutes(leaves)}`,
-            returns: returns[1] - leaves[0] < DAY_MINUTES ? `Volvería ${betweenMinutes(returns)}` : `Volvería unas ${low === high ? low : `${low} a ${high}`} horas después`,
-        };
+    // A qué hora se iría, a partir de getDayPlan: una línea, o dos si la franja es ancha.
+    function planLines({ leaves, likeliest }, level) {
+        return [
+            `${level === 'baja' ? 'Si se va, sería' : 'Se iría'} ${betweenMinutes(leaves)}`,
+            ...(likeliest ? [`Más pendiente ${betweenMinutes(likeliest)}`] : []),
+        ];
     }
 
     // "Hoy es probable que se vaya la luz", a partir de getDayChance. dayWord: 'Hoy' o 'Mañana'.
@@ -140,7 +127,7 @@
     // Avisos del teléfono y de Telegram. kind: el de getDueAlert.
     function alertText(kind, { plan, chance, ranges, peakHour }) {
         if (kind === 'morning') {
-            const lines = plan ? Object.values(planText(plan, chance.level)) : [riskHoursText(ranges)];
+            const lines = plan ? planLines(plan, chance.level) : [riskHoursText(ranges)];
             return { title: `🌅 Buenos días. ${chanceText(chance)}`, lines, body: `${lines.join('. ')}.` };
         }
         const body = `A ${spokenClock(peakHour, 0)} es cuando más veces estás sin luz.`;
@@ -190,7 +177,7 @@
     return {
         DAYS_SHORT, DAYS_FULL, DAY_PLURALS,
         padZero, formatDuration, hourRangeText, describeHourRanges,
-        onsetWindowText, spokenTime, sinceText, peakHourText, peakBasisText, riskHoursText, returnText, planText, chanceText, quietText, yesterdayText,
+        onsetWindowText, spokenTime, sinceText, peakHourText, peakBasisText, riskHoursText, returnText, planLines, chanceText, quietText, yesterdayText,
         againText, alertText, fluctuationWindowText, fluctuationBurstText, forecastStatusText, ESTIMATE_NOTICE, SAFE_TOMORROW_TEXT,
     };
 }));

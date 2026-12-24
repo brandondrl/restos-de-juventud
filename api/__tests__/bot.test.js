@@ -123,6 +123,20 @@ describe('seguridad', () => {
   });
 });
 
+describe('/corte', () => {
+  it('al marcarlo dice de una vez a qué hora se estima que llegue', async () => {
+    state.outages = Array.from({ length: 10 }, (_, i) => corte(i + 1, 14));
+    await say('/corte');
+    expect(lastText()).toMatch(/^⚡ Corte registrado a \*las 2:00pm\*\n⏳ \*Se estima que llegue a las 8:00pm\*\n/);
+  });
+
+  it('sin historial no inventa una hora', async () => {
+    await say('/corte');
+    expect(lastText()).toMatch(/^⚡ Corte registrado/);
+    expect(lastText()).not.toMatch(/llegue|null|undefined/);
+  });
+});
+
 describe('/estado', () => {
   it('a las 5 h estima ~1 h restante (cortes de 6 h), no un promedio de todo el historial', async () => {
     state.outages = Array.from({ length: 10 }, (_, i) => corte(i + 1, 14));
@@ -130,7 +144,7 @@ describe('/estado', () => {
     await say('/estado');
     expect(lastText()).toMatch(/Llevas \*5h\*/);
     expect(lastText()).toMatch(/Sin luz desde \*las 9:00am\*/);
-    expect(lastText()).toContain('*Suele volver cerca de las 3:00pm*');
+    expect(lastText()).toContain('*Se estima que llegue a las 3:00pm*');
   });
 });
 

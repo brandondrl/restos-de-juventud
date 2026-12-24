@@ -82,7 +82,8 @@ async function startOutage(ctx) {
   if (!await write(ctx, '/api/active', { body: { id: generateId(), start: now.toISOString() } })) return forgetAction(env, userId, 'start');
   await env.KV.delete(`reminded:${userId}`);
   const outages = await getJson('/api/outages', { token: session });
-  return send(env, chatId, STRINGS.outageStarted(risk.engine.spokenTime(now), outages ? risk.buildDaySummary(outages, now) : ''), BACK_BUTTON);
+  const back = outages ? risk.buildReturnLine(outages, 0, now) : '';
+  return send(env, chatId, STRINGS.outageStarted(risk.engine.spokenTime(now), back, outages ? risk.buildDaySummary(outages, now) : ''), BACK_BUTTON);
 }
 
 // La hora de regreso es la de /volvio, no la de cuando se contesta el ánimo.

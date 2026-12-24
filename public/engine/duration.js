@@ -14,9 +14,6 @@
     const RETURN_MIN_SAMPLES = 3;
     const RETURN_SIMILAR_HOURS = 3; // los que empiezan de noche duran menos: pesan más los de hora parecida
     const RETURN_BASE_WEIGHT = 0.1;
-    // Medido con cortes reales: este rango acierta 2 de cada 3 veces (no 8 de 10); con menos de 5 cortes, solo 4 de 10.
-    const RETURN_RANGE = [0.1, 0.9];
-    const RETURN_RANGE_MIN_SAMPLES = 5;
     const RETURN_HORIZONS_MINUTES = [30, 60, 120, 180, 240, 300];
 
     function completedByRecency(outages, now) {
@@ -79,8 +76,6 @@
         const averageWeight = longer.reduce((sum, { weight }) => sum + weight, 0) / longer.length;
         return {
             remainingMinutes: Math.round(weightedQuantile(longer, 0.5) - elapsedMinutes),
-            remainingRange: longer.length < RETURN_RANGE_MIN_SAMPLES ? null
-                : RETURN_RANGE.map(q => Math.round(weightedQuantile(longer, q) - elapsedMinutes)),
             sampleSize: longer.length,
             horizons: RETURN_HORIZONS_MINUTES.map(minutes => {
                 const back = longer.filter(({ value }) => value <= elapsedMinutes + minutes).reduce((sum, { weight }) => sum + weight, 0);
