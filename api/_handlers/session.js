@@ -1,7 +1,7 @@
 // Entrar, registrarse y mantener la sesión.
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { getUser, getUserFromBearer, requireAuth, signToken, setCookie, clearCookie } = require('../_auth');
+const { getUser, getUserFromBearer, requireAuth, openSession, clearCookie } = require('../_auth');
 const { badRequest, unauthorized, notFound, conflict, log } = require('../_http');
 const { isValidCity, isValidZone } = require('../_cities');
 const { getClientIp, isRateLimited, recordAttempt, refundAttempt } = require('../_rate-limit');
@@ -10,16 +10,9 @@ const { validatePassword } = require('../_validation');
 
 // Hash de una contraseña al azar: se compara aunque el usuario no exista, para que ambos casos tarden lo mismo.
 const DUMMY_HASH = '$2a$10$xYVhaA8iizh0X3ex5.bgI.HR9hHbl6M9FGF/E0ICK/bwG3O.yb4bq';
-const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
 const LOGIN_LIMIT = 10;
 const REGISTER_LIMIT = 5;
 const REFRESH_LIMIT = 5;
-
-function openSession(res, user) {
-  const token = signToken({ id: user.id, username: user.username });
-  setCookie(res, token);
-  return { token, expiresAt: new Date(Date.now() + SESSION_MS).toISOString() };
-}
 
 function tooManyAttempts(res, ip, action, message) {
   log('warn', 'auth.rate_limited', { ip, action });
@@ -95,7 +88,7 @@ function logout(req, res) {
 }
 
 async function me(req, res, sql) {
-  const auth = requireAuth(req, res);
+  const auth = await requireAuth(req, res);
   if (!auth) return undefined;
   const [user] = await sql`SELECT id, username, city, zone, is_public FROM users WHERE id = ${auth.id}`;
   if (!user) return notFound(res, 'Usuario no encontrado');
@@ -104,13 +97,14 @@ async function me(req, res, sql) {
 
 // La web se identifica con la cookie; el bot, con Authorization: Bearer.
 async function refresh(req, res, sql) {
-  const auth = getUser(req) || getUserFromBearer(req);
+  const auth = await getUser(req) || await getUserFromBearer(req);
   if (!auth) return unauthorized(res);
   const key = `refresh:${auth.id}`;
   if (isRateLimited(key, REFRESH_LIMIT)) return res.status(429).json({ error: 'Demasiadas solicitudes. Espera 15 minutos.' });
   recordAttempt(key);
-  const [user] = await sql`SELECT id, username FROM users WHERE id = ${auth.id}`;
-  if (!user) return unauthorized(res); // cuenta borrada: el token viejo no se renueva
+  // La versión se exige otra vez: si la contraseña cambió hace un instante, la sesión vieja no puede renovarse con la nueva.
+  const [user] = await sql`SELECT id, username, session_version FROM users WHERE id = ${auth.id} AND session_version = ${auth.v || 0}`;
+  if (!user) return unauthorized(res);
   return res.json({ ok: true, ...openSession(res, user) });
 }
 

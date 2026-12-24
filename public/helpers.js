@@ -143,8 +143,9 @@ function parseOutageDateTime(startDate, startTime, endTime, endDate = startDate)
 const formatShortDate = iso => caracasLocaleDateStr(new Date(iso), 'es-ES', { day: 'numeric', month: 'numeric' });
 
 // "las 14:30"; si empezó hace un día o más: "el 21/12 a las 14:30".
-function formatSince(startIso, now = new Date()) {
-    return now - new Date(startIso) >= DAY_MS ? `el ${formatShortDate(startIso)} a las ${formatTime(startIso)}` : `las ${formatTime(startIso)}`;
+// La misma frase que el bot.
+function formatSince(startIso, now) {
+    return sinceText(startIso, now);
 }
 
 // "14:30 – 20:26"; si duró un día o más, con la fecha de regreso: "14:30 – 23/12, 20:26".

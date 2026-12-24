@@ -3,10 +3,15 @@
 exports[`mensajes /manana completo 1`] = `
 "🔮 *Predicción para mañana (sábado)*
 
-⏰ Riesgo: *14:00–19:00*
-📈 Hora de más riesgo: *16:00* — 79%
-      _margen de error ±13% · se fue a esa hora 24 de 28 días recientes_
-⏱ Duración típica: *2h 30m*
+*Mañana es probable que se vaya la luz.*
 
-_Basado en tus registros recientes._"
+⚡ *Se iría entre las 2:00pm y 4:00pm*
+💡 *Volvería entre las 4:30pm y 6:30pm*
+📈 Hora pico: 4:00pm (cuando más veces estás sin luz)
+
+_Es lo más probable, no es seguro: puede irse a otra hora._
+
+Suele durar 2h 30m.
+A esa hora estuviste sin luz 24 de los últimos 28 días.
+Puede faltar la luz entre las 2:00pm y 7:00pm."
 `;

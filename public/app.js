@@ -39,6 +39,7 @@ const STALE_MS = 30000;
 let localChanges = 0; // cambios hechos en este teléfono desde que se abrió
 let sessionId = 0;           // cambia al entrar y al salir: lo pedido en otra sesión se descarta
 let syncingSession = null;
+let passwordChanges = 0;
 
 // Trae lo del servidor sin interrumpir. Lo que llega solo se muestra si nadie registró nada mientras tanto;
 // si lo hizo, esa respuesta ya es vieja: se descarta y se pide otra vez cuando termina de guardarse.
@@ -46,6 +47,7 @@ async function syncFromServer() {
     const session = sessionId;
     if (syncingSession === session) return;
     syncingSession = session;
+    const passwordsBefore = passwordChanges;
     const slowNotice = setTimeout(() => { if (session === sessionId) setSyncStatus('syncing'); }, SLOW_SYNC_MS);
     let status = 'ok';
     try {
@@ -63,6 +65,13 @@ async function syncFromServer() {
         saveSnapshot();
     } catch (error) {
         if (session !== sessionId) { clearTimeout(slowNotice); return; }
+        if (error?.status === 401 && (profileState.isSaving || passwordsBefore !== passwordChanges)) {
+            // Se pidió con la sesión de antes de cambiar la contraseña: aquí sigue abierta con la nueva.
+            while (profileState.isSaving) await wait(100);
+            clearTimeout(slowNotice);
+            syncingSession = null;
+            return syncFromServer();
+        }
         if (error && (error.status === 401 || error.status === 404)) { // sesión cerrada o cuenta borrada
             clearSession();
         } else {
@@ -124,11 +133,12 @@ async function keepAppUpdated() {
     } catch (error) { console.error('Service worker no disponible', error); }
 }
 
-const RISK_ALERT_BODIES = {
-    morning:  f => `Hoy hay riesgo entre las ${describeHourRanges(f.ranges)} — pico ${f.peakPercent}%.`,
-    prehour:  f => `En 1 hora entra la hora pico (${padZero(f.peakHour)}:00) — ${f.peakPercent}%.`,
-    peakhour: f => `Hora pico ahora — ${f.peakPercent}% según tu historial.`,
-};
+// Chrome en Android no permite `new Notification` y lanza un error: ahí la muestra el service worker.
+function showNotification(title, options) {
+    try { new Notification(title, options); } catch {
+        navigator.serviceWorker?.ready.then(registration => registration.showNotification(title, options)).catch(() => {});
+    }
+}
 
 // Mismo criterio que los avisos del bot (getDueAlert), una vez por hora.
 function checkRiskNotification() {
@@ -142,7 +152,8 @@ function checkRiskNotification() {
     const kind = getDueAlert(forecast, appState.outages, now);
     if (!kind) return;
     lastNotifiedHour = hour;
-    new Notification('⚡ Riesgo de corte', { body: RISK_ALERT_BODIES[kind](forecast), tag: 'riesgo-corte' });
+    const { title, body } = alertText(kind, { ...forecast, plan: getDayPlan(appState.outages, now, hour), chance: getDayChance(appState.outages, now) });
+    showNotification(title, { body, tag: 'riesgo-corte' });
 }
 
 async function loadApplicationData() {
@@ -469,6 +480,10 @@ async function saveProfile() {
         profileState.newPassword     = '';
         profileState.passwordError   = '';
         profileState.passwordUpdated = !!payload.newPassword;
+        if (payload.newPassword) passwordChanges++;
+        profileState.telegramClosed  = !!body.telegramClosed;
+        if (body.expiresAt) authState.sessionExpiry = body.expiresAt;
+        if (body.telegramClosed) Object.assign(profileState.profileData || {}, { has_telegram: false, telegram_chat_id: null });
         profileState.changesSaved    = !payload.newPassword || profileState.editCity !== (authState.currentUser?.city || '') || profileState.editZone !== (authState.currentUser?.zone || '') || profileState.isPublic !== (authState.currentUser?.is_public ?? true);
         if (authState.currentUser) {
             authState.currentUser.city      = profileState.editCity;

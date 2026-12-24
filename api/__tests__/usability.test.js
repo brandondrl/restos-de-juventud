@@ -319,3 +319,53 @@ it('las pestañas con datos no dicen "sin registros" mientras cargan', () => {
     expect(html()).not.toMatch(/Sin registros|Necesitas al menos/);
   });
 });
+
+it('si el navegador rechaza el aviso (Android), lo muestra el service worker y el Panel sigue al día', async () => {
+  const { app } = loadApp();
+  const shown = [];
+  app.navigator.serviceWorker = { ready: Promise.resolve({ showNotification: async (title, { tag }) => { shown.push([title, tag]); } }) };
+  app.Notification = function Notification() { throw new TypeError('Illegal constructor'); };
+  expect(() => app.showNotification('Riesgo', { body: 'x', tag: 'riesgo-corte' })).not.toThrow();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(shown).toEqual([['Riesgo', 'riesgo-corte']]);
+});
+
+describe('ánimo', () => {
+  const engine = require('../../public/prediction.js');
+  const corte = (day, mood) => ({ id: `m${day}`, type: 'corte', start: `2026-06-${String(day).padStart(2, '0')}T14:00:00.000Z`, end: `2026-06-${String(day).padStart(2, '0')}T19:00:00.000Z`, duration_minutes: 300, mood });
+
+  it('cuenta los últimos 20 en cualquier orden; si empatan, manda el más reciente', () => {
+    const list = Array.from({ length: 25 }, (_, i) => corte(i + 1, i < 5 ? 2 : i % 2 ? 1 : 4));
+    expect(engine.getMoodSummary(list)).toEqual({ counts: { 1: 10, 4: 10 }, total: 20, main: 4 });
+    expect(engine.getMoodSummary([corte(1, null)])).toBeNull();
+  });
+
+  it.each([[[]], [[1]], [[1, 1, 1]], [[1, 2, 3, 4, 6]]])('el anillo se dibuja completo con %j', moods => {
+    const { app } = loadApp();
+    const html = app.buildMoodGauge(engine.getMoodSummary(moods.map((mood, i) => corte(i + 1, mood))));
+    expect(html).not.toMatch(/NaN|undefined| de 100/);
+    expect(html.match(/<path/g)).toHaveLength(Math.max(1, new Set(moods).size));
+    expect(html).toMatch(moods.length ? /M 28\.00 112\.00[^]* 212\.00 112\.00"/ : /Aún no hay ánimos/);
+  });
+
+  it('los cinco, en orden, son los mismos en la web y en Telegram, y cada número guarda el suyo', () => {
+    const { app } = loadApp();
+    const { MOOD_MAP, STRINGS } = require('../../bot/src/messages.js');
+    const labels = ['Arrecho', 'Frustrado', 'Resignado', 'Agotado', 'Triste'];
+    expect(app.buildMoodPicker().match(new RegExp(labels.join('|'), 'g'))).toEqual(labels);
+    expect(STRINGS.askMood.match(new RegExp(labels.join('|'), 'g'))).toEqual(labels);
+    expect(MOOD_MAP).toEqual({ 1: 1, 2: 3, 3: 4, 4: 6, 5: 2 }); // Triste sigue siendo 2 en la base
+  });
+
+  it('un corte viejo marcado "Feliz" se ve en el historial, no cuenta en el arco y no se puede elegir', () => {
+    const { app, state, html } = loadApp();
+    const old = corte(1, 5);
+    expect(engine.getMoodSummary([old])).toBeNull();
+    expect(engine.getMoodSummary([old, corte(2, 6)])).toEqual({ counts: { 6: 1 }, total: 1, main: 6 });
+    state.outages = [old];
+    state._cacheVersion++;
+    app.setCurrentTab('history');
+    expect(html()).toContain('title="Feliz"');
+    expect(app.buildMoodPicker()).not.toContain('Feliz');
+  });
+});

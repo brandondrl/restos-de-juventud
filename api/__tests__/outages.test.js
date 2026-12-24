@@ -107,8 +107,8 @@ describe('POST', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  it('returns 400 if mood out of range (above 5)', async () => {
-    const req = { method: 'POST', query: {}, body: { id: 'abc', start: '2024-01-01', mood: 6 } };
+  it('returns 400 if mood out of range (above 6)', async () => {
+    const req = { method: 'POST', query: {}, body: { id: 'abc', start: '2024-01-01', mood: 7 } };
     const res = mockRes();
     await handler(req, res);
     expect(res.status).toHaveBeenCalledWith(400);

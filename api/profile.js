@@ -1,14 +1,33 @@
 const bcrypt = require('bcryptjs');
 const { getSql } = require('./_db');
-const { requireAuth } = require('./_auth');
-const { badRequest, notFound, methodNotAllowed } = require('./_http');
+const { requireAuth, openSession } = require('./_auth');
+const { isBotConfigured, callBot } = require('./_bot');
+const { badRequest, unauthorized, notFound, methodNotAllowed, log } = require('./_http');
 const { isValidCity, isValidZone } = require('./_cities');
 const { validatePassword } = require('./_validation');
-const { checkCurrentPassword } = require('./_password-check');
+const { checkCurrentPassword, setPassword } = require('./_password-check');
+
+// Cambia la contraseña y deja abierta solo esta sesión. Telegram también se desconecta: desde ahí se puede cambiar la contraseña.
+// null si otra sesión la cambió un instante antes.
+async function changePassword(res, sql, session, hash) {
+  const userId = session.id;
+  const [user] = await setPassword(sql, userId, hash, { sessionVersion: session.v || 0 });
+  if (!user) return null;
+  const { expiresAt } = openSession(res, user);
+  const chatId = user.telegram_chat_id;
+  if (chatId) {
+    await sql`UPDATE users SET telegram_chat_id = NULL, telegram_linked_at = NULL WHERE id = ${userId}`;
+    // La sesión del bot ya no vale; esto solo la borra de su memoria, así que un fallo no deja nada abierto.
+    if (isBotConfigured()) {
+      await callBot('/invalidate', { chat_id: chatId }).catch(error => log('warn', 'profile.bot_invalidate_failed', { userId, error: error.message }));
+    }
+  }
+  return { expiresAt, telegramClosed: !!chatId };
+}
 
 module.exports = async (req, res) => {
   const sql  = getSql();
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return;
 
   if (req.method === 'GET') {
@@ -50,10 +69,9 @@ module.exports = async (req, res) => {
       if (is_public !== undefined) {
         await sql`UPDATE users SET is_public = ${is_public} WHERE id = ${user.id}`;
       }
-      if (newPassword) {
-        await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${user.id}`;
-      }
-      return res.json({ ok: true });
+      if (!hash) return res.json({ ok: true });
+      const changed = await changePassword(res, sql, user, hash);
+      return changed ? res.json({ ok: true, ...changed }) : unauthorized(res);
     } catch (e) {
       console.error('PUT /api/profile error', e);
       return res.status(500).json({ error: 'Error interno del servidor' });

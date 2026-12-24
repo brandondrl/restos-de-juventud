@@ -58,7 +58,7 @@ describe('computeRecoveryGaps', () => {
       outage('2026-01-01T10:00:00.000Z', '2026-01-01T12:00:00.000Z'),
       outage('2026-01-01T18:00:00.000Z', '2026-01-01T20:00:00.000Z'),
     ];
-    expect(computeRecoveryGaps(outages).gaps).toEqual([6]);
+    expect(computeRecoveryGaps(outages).gaps.map(gap => gap.hours)).toEqual([6]);
   });
 
   it('ignores fluctuations', () => {

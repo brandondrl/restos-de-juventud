@@ -36,7 +36,7 @@ for (const name of ['b-seis-semanas', 'c-cambio-patron', 'd-cruce-medianoche', '
     const web = engine.buildForecastForDay(hm, fixture.outages, tomorrowDayOfWeek(at));
     parity.push({
       name, k,
-      web: web.riskyHours.length ? [engine.describeHourRanges(web.ranges), web.peakHour, web.peakPercent] : null,
+      web: web.riskyHours.length ? engine.peakHourText(web) : null,
       bot: bot.buildTomorrowRiskMessage(fixture.outages, at),
     });
   }
@@ -81,14 +81,11 @@ test('el bot muestra los números de la web en UTC real (fixtures b, c, d, e × 
   expect(result.parity).toHaveLength(28);
   expect(result.parity.some(r => r.web)).toBe(true);
   result.parity.forEach(({ web, bot }) => {
-    if (!web) { expect(bot).toMatch(/Sin riesgo/); return; }
-    const [ranges, hour, percent] = web;
-    expect(bot).toContain(`Riesgo: *${ranges}*`);
-    expect(bot).toContain(`*${String(hour).padStart(2, '0')}:00* — ${percent}%`);
+    expect(bot).toContain(web || 'Mañana no se espera que se vaya.');
   });
 });
 
 test('bot: /manana del sábado 21:00 VET habla del domingo', () => {
   expect(result.botMessage).toMatch(/mañana \(domingo\)/);
-  expect(result.botMessage).toMatch(/15:00/);
+  expect(result.botMessage).toMatch(/3:00pm/);
 });

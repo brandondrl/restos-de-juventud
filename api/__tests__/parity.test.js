@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const engine = require('../../public/prediction.js');
-const { predictionsForDay, tomorrowDayOfWeek } = require('../../public/chart-data.js');
+const { predictionsForDay } = require('../../public/chart-data.js');
 const { caracasGetDay } = require('../../public/timezone.js');
 const bot = require('../../bot/src/risk.js');
 const { STRINGS } = require('../../bot/src/messages.js');
@@ -11,18 +11,15 @@ const { STRINGS } = require('../../bot/src/messages.js');
 const DAY = 86400000;
 const loadFixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', `${name}.json`), 'utf8'));
 const NAMES = ['a-usuario-nuevo', 'b-seis-semanas', 'c-cambio-patron', 'd-cruce-medianoche', 'e-fluctuaciones'];
-const hourText = hour => `${engine.padZero(hour)}:00`;
 
 const cases = NAMES.flatMap(name => {
   const { outages, now } = loadFixture(name);
   return Array.from({ length: 7 }, (_, k) => [`${name} +${k} d`, outages, new Date(Date.parse(now) + k * DAY)]);
 });
 
-function expectSameNumbers(message, ranges, forecast, day) {
-  expect(message).toContain(`Riesgo: *${ranges}*`);
-  expect(message).toContain(`*${hourText(forecast.peakHour)}* — ${forecast.peakPercent}%`);
-  expect(message).toContain(engine.marginOfErrorText(forecast, day));
-  expect(message).toContain(`Duración típica: *${engine.formatDuration(forecast.estimatedMinutes)}*`);
+// Todo lo que pinta la web (answerHtml en public/ui.js) tiene que estar, palabra por palabra, en el mensaje del bot.
+function expectSameAnswer(message, { title, detail, lines, peak, notice, extra }) {
+  [title, detail, ...lines, peak, notice, ...extra].forEach(text => expect(message).toContain(text));
 }
 
 describe.each(cases)('%s', (_, outages, now) => {
@@ -31,22 +28,13 @@ describe.each(cases)('%s', (_, outages, now) => {
   const webToday = engine.getDayForecast(predictionsForDay(heatmap, caracasGetDay(now)), outages, { now, activeOutage: null });
 
   it('/probabilidad dice lo mismo que el pronóstico de hoy de la web', () => {
-    const message = bot.buildTodayRiskMessage(outages, null, now);
-    if (webToday.type === 'risk') {
-      expectSameNumbers(message, engine.describeHourRanges(webToday.ranges), webToday, caracasGetDay(now));
-      return;
-    }
-    const { title, detail } = engine.forecastStatusText(webToday, engine.summarizePeriod(outages, 'day', now).minutes);
-    expect(message).toContain(title);
-    expect(message).toContain(detail);
+    const minutesToday = engine.summarizePeriod(outages, 'day', now).minutes;
+    expectSameAnswer(bot.buildTodayRiskMessage(outages, null, now), engine.getTodayAnswer(webToday, outages, { now, minutesToday }));
   });
 
   it('/manana dice lo mismo que el pronóstico de mañana de la web', () => {
     const web = engine.getTomorrowForecast(outages, heatmap, now);
-    const message = bot.buildTomorrowRiskMessage(outages, now);
-    if (!web) expect(message).toMatch(/Sin datos suficientes/);
-    else if (web.type === 'safe') expect(message).toMatch(/Sin riesgo significativo/);
-    else expectSameNumbers(message, web.ranges, web, tomorrowDayOfWeek(now));
+    expectSameAnswer(bot.buildTomorrowRiskMessage(outages, now), engine.getTomorrowAnswer(web, outages, { heatmap, now }));
   });
 
   it('/hoy, /semana y /mes suman lo mismo que las tarjetas del panel', () => {
@@ -78,9 +66,10 @@ describe('mensajes', () => {
       const forecast = bot.todayForecast(outages, null, time);
       if (forecast.type !== 'risk') return;
       const slot = predictionsForDay(engine.buildHeatmap(outages, time), caracasGetDay(time))[bot.caracasGetHours(time)];
-      const message = bot.buildTodayRiskMessage(outages, null, time);
-      expect(/^⚠️ \*Estás en una hora de riesgo/.test(message)).toBe(engine.isRiskyHour(slot));
-      seen.add(engine.isRiskyHour(slot));
+      const unlikely = engine.getTodayAnswer(forecast, outages, { now: time }).tone === 'good';
+      const warns = engine.isRiskyHour(slot) && !unlikely; // no se contradice: si es poco probable, no alarma
+      expect(/^⚠️ \*Estás en una hora de riesgo/.test(bot.buildTodayRiskMessage(outages, null, time))).toBe(warns);
+      seen.add(warns);
     }));
     expect(seen.size).toBe(2);
   });
@@ -105,7 +94,7 @@ describe('mensajes', () => {
 
   it('/ayuda lista los comandos de riesgo', () => {
     expect(STRINGS.help).toMatch(/\/probabilidad/);
-    expect(STRINGS.help).toMatch(/\/manana — Riesgo de corte mañana/);
+    expect(STRINGS.help).toMatch(/\/manana — A qué hora se iría mañana/);
   });
 
   it('onsetWindowText: los 4 cuartos, incluido 23:45 → 00:00', () => {

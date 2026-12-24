@@ -11,7 +11,8 @@ let env, state, sent;
 
 function fakeKv(initial = {}) {
   const data = new Map(Object.entries(initial));
-  return { data, get: async k => data.get(k) ?? null, put: jest.fn(async (k, v) => { data.set(k, v); }), delete: async k => { data.delete(k); } };
+  return { data, get: async k => data.get(k) ?? null, put: jest.fn(async (k, v) => { data.set(k, v); }), delete: async k => { data.delete(k); },
+    list: async ({ prefix }) => ({ keys: [...data.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })) }) };
 }
 
 const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -66,7 +67,7 @@ describe('registro', () => {
     jest.setSystemTime(+T0 + 400 * MINUTE);
     await say('4');
     expect(state.outages).toHaveLength(1);
-    expect(state.outages[0]).toMatchObject({ duration_minutes: 360, mood: 4, type: 'corte' });
+    expect(state.outages[0]).toMatchObject({ duration_minutes: 360, mood: 6, type: 'corte' });
     expect(state.active).toBeNull();
     expect(lastText()).toMatch(/Duración: \*6h\*/);
   });
@@ -128,8 +129,8 @@ describe('/estado', () => {
     state.active = { id: 'a', start: new Date(+T0 - 300 * MINUTE).toISOString() };
     await say('/estado');
     expect(lastText()).toMatch(/Llevas \*5h\*/);
-    const { caracasTimeStr } = require('../../public/timezone.js');
-    expect(lastText()).toContain(`*Suele volver cerca de las ${caracasTimeStr(new Date(+T0 + 60 * MINUTE))}*`);
+    expect(lastText()).toMatch(/Sin luz desde \*las 9:00am\*/);
+    expect(lastText()).toContain('*Suele volver cerca de las 3:00pm*');
   });
 });
 
@@ -176,5 +177,116 @@ describe('cron', () => {
     for (let i = 0; i < 6; i++) await runAt(new Date(+T0 + (i * 5 + 5) * MINUTE).toISOString());
     expect(sent).toHaveLength(1);
     expect(env.KV.put).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fluctuaciones', () => {
+  const users = [{ telegram_chat_id: '7', push_subscription: null }];
+  const fluctuation = (daysAgo, hourUtc, minute = 10) => {
+    const at = new Date(Date.UTC(2026, 11, 23 - daysAgo, hourUtc, minute)).toISOString();
+    return { id: `f${daysAgo}-${hourUtc}-${minute}`, start: at, end: at, duration_minutes: 0, type: 'fluctuacion' };
+  };
+  const evenings = Array.from({ length: 20 }, (_, i) => fluctuation(i + 1, 23 + (i % 2))); // 7:10pm y 8:10pm
+  const runDay = async () => {
+    for (let minutes = 0; minutes < 1440; minutes += 5) {
+      const now = new Date(Date.UTC(2026, 11, 23, 4) + minutes * MINUTE);
+      jest.setSystemTime(now);
+      const before = sent.length;
+      await handleCron(env, now);
+      sent.slice(before).forEach(message => { message.at = now.toISOString(); });
+    }
+  };
+
+  it('un solo aviso al día, 20 minutos antes de la franja', async () => {
+    state.users = users;
+    state.outages = evenings;
+    await runDay();
+    expect(sent).toHaveLength(1);
+    const minute = new Date(sent[0].at);
+    expect(minute.getUTCMinutes()).toBe(40);
+    expect(sent[0].text).toMatch(/En 20 minutos: posibles fluctuaciones entre las [67]:00pm y (9|10):00pm/);
+    expect(sent[0].text).toMatch(/20 de los últimos 20 días/);
+  });
+
+  it('el aviso se calcula una vez al día, no en cada hora', async () => {
+    const risk = require('../../bot/src/risk.js');
+    const count = jest.spyOn(risk.engine, 'getFluctuationWindow');
+    state.users = users;
+    state.outages = evenings;
+    await runDay();
+    expect(count).toHaveBeenCalledTimes(1);
+    expect([...env.KV.data.keys()].filter(key => key.startsWith('fluct_due'))).toEqual([]);
+    count.mockRestore();
+  });
+
+  it('si falla lo del aviso, la fluctuación igual queda anotada y no dice "error"', async () => {
+    state.outagesError = true;
+    await say('/fluctuacion');
+    expect(state.outages).toHaveLength(1);
+    expect(lastText()).toMatch(/^🔌 Fluctuación registrada a /);
+    expect(lastText()).not.toMatch(/Error/);
+  });
+
+  it.each(['/fluctuacion', '/corte', '/estado', '/probabilidad'])('sin red con la app, %s contesta en vez de quedarse callado', async command => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = jest.fn(async (url, options) => {
+      if (!url.startsWith('https://api.telegram.org')) throw new TypeError('fetch failed');
+      return fakeFetch(url, options);
+    });
+    await say(command);
+    expect(sent).toHaveLength(1);
+    expect(lastText()).toBe(STRINGS.error);
+    errors.mockRestore();
+  });
+
+  it('dos toques seguidos no cuentan como "vino otra"', async () => {
+    const twice = evenings.flatMap(o => { const at = new Date(+new Date(o.start) + MINUTE).toISOString(); return [o, { ...o, id: `${o.id}-2`, start: at, end: at }]; });
+    state.outages = twice;
+    jest.setSystemTime(+T0 + 9 * 60 * MINUTE);
+    await say('/fluctuacion');
+    expect(lastText()).not.toMatch(/Puede venir otra/);
+  });
+
+  it('calla si no hay un horario claro o si se está sin luz', async () => {
+    state.users = users;
+    state.outages = Array.from({ length: 20 }, (_, i) => fluctuation(i + 1, (i * 7) % 24));
+    await runDay();
+    expect(sent).toHaveLength(0);
+    state.outages = evenings;
+    state.active = { id: 'a', start: '2026-12-23T04:00:00.000Z' };
+    await runDay();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('al anotar una avisa de que pueden venir más solo si suele pasar', async () => {
+    state.outages = [...evenings];
+    await say('/fluctuacion');
+    expect(lastText()).not.toMatch(/Puede venir otra/);
+    const later = o => new Date(+new Date(o.start) + 40 * MINUTE).toISOString();
+    state.outages = evenings.flatMap(o => [o, { ...o, id: `${o.id}-bis`, start: later(o), end: later(o) }]);
+    jest.setSystemTime(+T0 + 3 * 60 * MINUTE);
+    await say('/fluctuacion');
+    expect(lastText()).toMatch(/Fluctuación registrada[^]*Puede venir otra fluctuación\*\n.*vino otra antes de 2 horas/);
+  });
+
+  it('la web muestra el mismo aviso, y nada si no hay patrón', () => {
+    const { loadApp } = require('../__mocks__/web-app');
+    const risk = require('../../bot/src/risk.js');
+    const { app, state: web, html } = loadApp();
+    app.Date = Date; // la web usa la hora fijada en la prueba, no la real
+    const show = outages => { web.outages = outages; web._cacheVersion++; app.setCurrentTab('dashboard'); return html(); };
+    const [, title, detail] = risk.buildFluctuationLine(evenings, new Date()).match(/\*(.+)\*\n(.+)/);
+    expect(show(evenings)).toContain(title);
+    expect(html()).toContain(detail);
+    expect(show([corte(1, 18)])).not.toMatch(/Posibles fluctuaciones|Puede venir otra/);
+  });
+});
+
+describe('sesión tras recuperar la contraseña', () => {
+  const { replaceSession } = require('../../bot/src/session.js');
+  it('el chat que seguía conectado recibe la sesión nueva; uno desconectado no se reconecta solo', async () => {
+    await replaceSession(env, 7, 'nueva');
+    await replaceSession(env, 8, 'nueva');
+    expect([env.KV.data.get('session:7'), env.KV.data.has('session:8')]).toEqual(['nueva', false]);
   });
 });

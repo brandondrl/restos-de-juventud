@@ -131,7 +131,7 @@ describe('PUT', () => {
     const req = { method: 'PUT', body: { currentPassword: 'oldpass', newPassword: 'newpass123' } };
     const res = mockRes();
     await handler(req, res);
-    expect(res.json).toHaveBeenCalledWith({ ok: true });
+    expect(res.json).toHaveBeenCalledWith({ ok: true, expiresAt: expect.any(String), telegramClosed: false });
   });
 });
 

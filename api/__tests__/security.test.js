@@ -34,12 +34,15 @@ async function call(handler, req) {
   return res;
 }
 
+// Toda petición con sesión consulta primero su versión; el resto de las consultas devuelve `rows`.
+const answer = rows => mockSql.mockImplementation(async parts => (/^SELECT session_version/.test(parts.join('?')) ? [{ session_version: 0 }] : rows));
+
 const cookie = user => ({ cookie: `auth=${signToken(user)}` });
 
 beforeEach(() => {
   process.env = { ...ORIGINAL_ENV, JWT_SECRET: 'secreto-de-prueba', ADMIN_SECRET: 'interno' };
   mockSql.mockReset();
-  mockSql.mockResolvedValue([]);
+  answer([]);
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -73,7 +76,7 @@ describe('A01 control de acceso', () => {
 
 describe('A02/A07 sesiones y códigos', () => {
   it('refresh funciona con Bearer (bot) y con cookie (web)', async () => {
-    mockSql.mockResolvedValue([{ id: 'u1', username: 'ana' }]);
+    answer([{ id: 'u1', username: 'ana', session_version: 0 }]);
     const bearer = { authorization: `Bearer ${signToken({ id: 'u1' })}` };
     for (const headers of [bearer, cookie({ id: 'u1' })]) {
       const res = await call(auth, { method: 'POST', query: { action: 'refresh' }, headers });
@@ -83,6 +86,7 @@ describe('A02/A07 sesiones y códigos', () => {
   });
 
   it('refresh no renueva la sesión de una cuenta borrada', async () => {
+    mockSql.mockResolvedValue([]);
     const res = await call(auth, { method: 'POST', query: { action: 'refresh' }, headers: cookie({ id: 'borrada' }) });
     expect(res.statusCode).toBe(401);
   });
@@ -175,7 +179,7 @@ describe('A03/A04 validación de entradas', () => {
   });
 
   it('el CSV no exporta notas que Excel ejecutaría como fórmula', async () => {
-    mockSql.mockResolvedValue([{ start_time: '2026-12-01T10:00:00Z', end_time: '2026-12-01T10:01:00Z', duration_minutes: 1, type: 'corte', notes: '=HYPERLINK("x")' }]);
+    answer([{ start_time: '2026-12-01T10:00:00Z', end_time: '2026-12-01T10:01:00Z', duration_minutes: 1, type: 'corte', notes: '=HYPERLINK("x")' }]);
     const res = await call(exportCsv, { headers: cookie({ id: 'u1' }) });
     expect(res.body).toContain(`"'=HYPERLINK(""x"")"`);
   });

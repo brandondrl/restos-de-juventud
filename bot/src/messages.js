@@ -1,17 +1,17 @@
 // Textos fijos del bot. Los del pronóstico salen de public/engine/text.js (los mismos de la web).
 
+const { MOOD_OPTIONS } = require('../../public/engine/moods.js');
+
+// El número que se responde es el puesto en la lista, no el valor que se guarda.
+const moodLabel = ({ emoji, label }) => `${emoji} ${label}`;
 const MOOD_PROMPT = `¿Cómo te quedaste con este corte?
 
-1️⃣ 😡 Arrecho
-2️⃣ 😢 Triste
-3️⃣ 😤 Frustrado
-4️⃣ 😐 Normal
-5️⃣ 😊 Feliz
+${MOOD_OPTIONS.map((mood, i) => `${i + 1}️⃣ ${moodLabel(mood)}`).join('\n')}
 
-_Responde con un número del 1 al 5. Sin esto no se cierra el registro._`;
+_Responde con un número del 1 al ${MOOD_OPTIONS.length}. Sin esto no se cierra el registro._`;
 
-const MOOD_MAP = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5 };
-const MOOD_LABELS = { 1: '😡 Arrecho', 2: '😢 Triste', 3: '😤 Frustrado', 4: '😐 Normal', 5: '😊 Feliz' };
+const MOOD_MAP = Object.fromEntries(MOOD_OPTIONS.map((mood, i) => [String(i + 1), mood.value]));
+const MOOD_LABELS = Object.fromEntries(MOOD_OPTIONS.map(mood => [mood.value, moodLabel(mood)]));
 
 const REMINDERS = [
   {
@@ -57,26 +57,26 @@ const STRINGS = {
   linked: (u) => `✅ Cuenta *@${u}* vinculada.\n\nYa puedes usar los comandos. Manda /ayuda para verlos.`,
   invalidToken: `❌ Código inválido o expirado.\n\nGenera uno nuevo desde tu perfil en la app.`,
   notLinked: `🔗 Tu cuenta no está vinculada.\n\nEntra a la app, abre tu perfil y toca *Vincular Telegram* para obtener un código de acceso.`,
-  outageStarted: (t, summary) => `⚡ Corte registrado a las *${t}*\n${summary}\nUsa /volvio cuando regrese la luz.`,
-  outageAlreadyActive: (t) => `⚠️ Ya tienes un corte activo desde las *${t}*\n\nUsa /volvio cuando regrese la luz.`,
+  outageStarted: (t, summary) => `⚡ Corte registrado a *${t}*\n${summary}\nUsa /volvio cuando regrese la luz.`,
+  outageAlreadyActive: (t) => `⚠️ Ya tienes un corte activo desde *${t}*\n\nUsa /volvio cuando regrese la luz.`,
   askMood: MOOD_PROMPT,
   outageEnded: (d, mood, summary) => `💡 Luz de vuelta. Duración: *${d}*\nEstado: ${MOOD_LABELS[mood]}\n\n${summary}`,
   moodInvalid: `Responde solo con un número del 1 al 5.`,
   moodStale: `ℹ️ Ese corte ya estaba cerrado, no hice cambios.`,
   noActiveOutage: `ℹ️ No hay corte activo registrado.\n\nUsa /corte si se fue la luz.`,
   statusOff: `💡 Con luz`,
-  fluctuationSaved: (t) => `🔌 Fluctuación registrada a las *${t}*`,
+  fluctuationSaved: (t) => `🔌 Fluctuación registrada a *${t}*`,
   fluctuationDuringOutage: `⚠️ No puedes registrar una fluctuación con un corte activo.`,
   error: `❌ Error. Intenta de nuevo.`,
   duplicate: `⏳ Ya registré esa acción. Espera un momento.`,
   disconnected: (summary) => `🔌 Cuenta desvinculada.\n\n${summary}\n\nHasta la próxima apagón 👋`,
   groupOnly: `Por seguridad, eso solo por privado 👉`,
-  noData: `ℹ️ Necesitas más registros para calcular probabilidades.`,
+  noData: `ℹ️ Anota unos cortes más y te decimos a qué hora se iría.`,
   unknown: `Comando no reconocido.\n\nUsa /ayuda para ver los comandos disponibles.`,
   unauthorized: `🔑 Sesión expirada. Usa /renovar para renovarla o /desconectar y vuelve a vincular desde la app.`,
   renewOk: `✅ Sesión renovada. Tus tokens estarán vigentes por un año más.`,
   renewFail: `❌ No se pudo renovar la sesión. Usa /desconectar y vuelve a vincular desde la app.`,
-  help: `⚡ *Comandos disponibles*\n\n/corte — Se fue la luz\n/volvio — Volvió la luz\n/fluctuacion — Bajón o pico rápido\n/estado — Ver estado actual\n/hoy — Resumen del día\n/semana — Resumen de esta semana\n/mes — Resumen de este mes\n/probabilidad — Riesgo de corte hoy\n/manana — Riesgo de corte mañana\n/resetpass — Cambiar contraseña\n/ayuda — Esta lista\n/desconectar — Desvincular cuenta`,
+  help: `⚡ *Comandos disponibles*\n\n/corte — Se fue la luz\n/volvio — Volvió la luz\n/fluctuacion — Bajón o pico rápido\n/estado — Ver estado actual\n/hoy — Resumen del día\n/semana — Resumen de esta semana\n/mes — Resumen de este mes\n/probabilidad — A qué hora se iría hoy\n/manana — A qué hora se iría mañana\n/resetpass — Cambiar contraseña\n/ayuda — Esta lista\n/desconectar — Desvincular cuenta`,
 };
 
 // Markdown de Telegram: un "_" suelto (p. ej. en un usuario) hace que rechace el mensaje completo.

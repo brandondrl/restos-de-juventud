@@ -74,6 +74,7 @@ var profileState = {
     newPassword:          '',
     passwordError:        '',
     passwordUpdated:      false,
+    telegramClosed:       false,
     changesSaved:         false,
     confirmDelete:        false,
     telegramToken:        null,

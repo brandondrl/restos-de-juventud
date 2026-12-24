@@ -3,12 +3,14 @@ const { getJson, internalHeaders, request } = require('./api.js');
 const { REMINDERS } = require('./messages.js');
 const { send } = require('./telegram.js');
 const { loadSession } = require('./session.js');
-const { buildDueAlert, caracasGetHours, engine } = require('./risk.js');
+const { buildDueAlert, buildFluctuationAlert, caracasGetHours, engine } = require('./risk.js');
 const { caracasDateStr } = require('../../public/timezone.js');
 
 const REMINDER_TTL_SECONDS = 7 * 86400;
 const ALERT_TTL_SECONDS = 86400;
 const FIRST_ALERT_HOUR = 5;
+const FLUCTUATION_MINUTE = 40; // 20 minutos antes de que empiece la franja
+const fluctuationKey = (hour, chatId) => `fluct_due:${hour}:${chatId}`;
 const RENEW_BUTTON = [[{ text: '🔄 Renovar sesión', callback_data: '/renovar' }]];
 
 // Un usuario con error no debe dejar sin avisos a los demás.
@@ -61,13 +63,8 @@ async function sendPush(env, subscription, { title, body }) {
   }
 }
 
-async function alertUser(env, { telegram_chat_id: chatId, push_subscription: subscription }, now) {
-  const { token, expiring } = await loadSession(env, chatId);
-  if (expiring) await warnExpiringSession(env, chatId);
-  if (!token) return;
-
-  const outages = await getJson('/api/outages', { token });
-  const alert = outages && buildDueAlert(outages, now);
+async function sendRiskAlert(env, { telegram_chat_id: chatId, push_subscription: subscription }, { token, outages, now }) {
+  const alert = buildDueAlert(outages, now);
   if (!alert) return;
   const key = `notif:${chatId}:${caracasDateStr(now)}:${alert.kind}`;
   if (await env.KV.get(key)) return;
@@ -79,12 +76,44 @@ async function alertUser(env, { telegram_chat_id: chatId, push_subscription: sub
   await env.KV.put(key, '1', { expirationTtl: ALERT_TTL_SECONDS });
 }
 
+async function alertUser(env, user, now) {
+  const chatId = user.telegram_chat_id;
+  const { token, expiring } = await loadSession(env, chatId);
+  if (expiring) await warnExpiringSession(env, chatId);
+  if (!token) return;
+  const outages = await getJson('/api/outages', { token });
+  if (!outages) return;
+  await sendRiskAlert(env, user, { token, outages, now });
+
+  // No cambia durante el día: se calcula una vez y queda escrito hasta su hora (Cloudflare limita el cálculo de cada ejecución).
+  const fluctuation = caracasGetHours(now) === FIRST_ALERT_HOUR && buildFluctuationAlert(outages, now);
+  if (fluctuation) await env.KV.put(fluctuationKey(fluctuation.hour, chatId), fluctuation.message, { expirationTtl: ALERT_TTL_SECONDS });
+}
+
+// Un solo mensaje al día por persona: se escribe uno al día y se borra antes de enviar.
+async function sendFluctuationAlert(env, key, chatId) {
+  const message = await env.KV.get(key);
+  await env.KV.delete(key);
+  const { token } = await loadSession(env, chatId);
+  if (!message || !token) return;
+  const active = await request('/api/active', { token });
+  if (!active.ok || await active.json()) return; // sin luz, o no se sabe
+  await send(env, chatId, message);
+}
+
 async function handleCron(env, now = new Date()) {
   const internal = { headers: internalHeaders(env) };
   await forEachSafely(await getJson('/api/active-sessions', internal) || [], row => remindActiveOutage(env, row, now));
 
+  const minute = now.getUTCMinutes();
+  if (minute >= FLUCTUATION_MINUTE && minute < FLUCTUATION_MINUTE + 5) {
+    const prefix = fluctuationKey(caracasGetHours(now), '');
+    const { keys } = await env.KV.list({ prefix });
+    await forEachSafely(keys, ({ name }) => sendFluctuationAlert(env, name, name.slice(prefix.length)));
+  }
+
   // Los avisos solo salen al empezar la hora: antes se descargaba el historial de todos cada 5 min.
-  if (now.getUTCMinutes() >= 5 || caracasGetHours(now) < FIRST_ALERT_HOUR) return;
+  if (minute >= 5 || caracasGetHours(now) < FIRST_ALERT_HOUR) return;
   await forEachSafely(await getJson('/api/telegram-users', internal) || [], user => alertUser(env, user, now));
 }
 

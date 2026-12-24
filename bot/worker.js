@@ -16,6 +16,12 @@ async function invalidate(env, { chat_id: chatId }) {
   return new Response('ok');
 }
 
+// Tras recuperar la contraseña: sesión nueva para el chat vinculado, solo si seguía conectado.
+async function renewSession(env, { chat_id: chatId, token }) {
+  await session.replaceSession(env, chatId, token);
+  return new Response('ok');
+}
+
 async function sendResetLink(env, { chat_id: chatId, resetUrl, username }) {
   const sent = await telegram.send(env, chatId,
     `🔑 *Cambio de contraseña*\n\nEl administrador ha iniciado un cambio de contraseña para @${telegram.escapeMarkdown(username)}.\n\nAbre este enlace (válido 15 min):\n${telegram.escapeMarkdown(resetUrl)}\n\n_No lo compartas con nadie._`
@@ -23,7 +29,7 @@ async function sendResetLink(env, { chat_id: chatId, resetUrl, username }) {
   return new Response(sent ? 'ok' : 'telegram error', { status: sent ? 200 : 502 });
 }
 
-const INTERNAL_ROUTES = { '/invalidate': invalidate, '/send-reset-link': sendResetLink };
+const INTERNAL_ROUTES = { '/invalidate': invalidate, '/session': renewSession, '/send-reset-link': sendResetLink };
 
 export default {
   async fetch(req, env) {

@@ -1,5 +1,5 @@
 // Vincular y desvincular la cuenta de Telegram.
-const { requireAuth, signToken } = require('../_auth');
+const { requireAuth, telegramToken } = require('../_auth');
 const { badRequest, unauthorized, forbidden, log } = require('../_http');
 const { isInternalRequest, randomCode } = require('../_security');
 const { isBotConfigured, callBot } = require('../_bot');
@@ -12,13 +12,19 @@ const LINK_LIMIT = 10;
 
 // Desde el Telegram vinculado se puede cambiar la contraseña: por eso vincular la pide.
 async function createLinkCode(req, res, sql) {
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return undefined;
   const denied = await checkCurrentPassword(sql, user.id, req.body?.password);
   if (denied) return res.status(denied.status).json({ error: denied.message });
   const token = randomCode(LINK_CODE_LENGTH);
   const expiresAt = new Date(Date.now() + LINK_CODE_MS).toISOString();
-  await sql`UPDATE users SET telegram_link_token = ${token}, telegram_link_token_expires_at = ${expiresAt} WHERE id = ${user.id}`;
+  // La versión se exige al escribir: si la contraseña cambió mientras tanto, esta sesión ya no puede vincular.
+  const [saved] = await sql`
+    UPDATE users SET telegram_link_token = ${token}, telegram_link_token_expires_at = ${expiresAt}
+    WHERE id = ${user.id} AND session_version = ${user.v || 0}
+    RETURNING id
+  `;
+  if (!saved) return unauthorized(res);
   return res.json({ token, expiresAt });
 }
 
@@ -49,7 +55,7 @@ async function verifyLinkCode(req, res, sql) {
         telegram_link_token_expires_at = NULL
     WHERE telegram_link_token = ${token.toUpperCase()}
       AND telegram_link_token_expires_at::timestamptz > NOW()
-    RETURNING id, username
+    RETURNING id, username, session_version
   ` : [];
   if (!user) {
     recordAttempt(key);
@@ -58,7 +64,7 @@ async function verifyLinkCode(req, res, sql) {
   }
   // Un Telegram, una cuenta: si no, los avisos y enlaces de la cuenta anterior seguirían llegando a este chat.
   await sql`UPDATE users SET telegram_chat_id = NULL, telegram_linked_at = NULL WHERE telegram_chat_id = ${String(chat_id)} AND id <> ${user.id}`;
-  return res.json({ ok: true, token: signToken({ id: user.id, username: user.username }, '365d'), username: user.username });
+  return res.json({ ok: true, token: telegramToken(user), username: user.username });
 }
 
 // Devuelve false si el bot debía cerrar la sesión y no lo confirmó.
@@ -78,7 +84,7 @@ async function invalidateBotSession(userId, chatId) {
 }
 
 async function unlink(req, res, sql) {
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return undefined;
   const [row] = await sql`SELECT telegram_chat_id FROM users WHERE id = ${user.id}`;
   if (!await invalidateBotSession(user.id, row?.telegram_chat_id)) {

@@ -19,58 +19,59 @@ function buildMoodPicker() {
     </div>`;
 }
 
-function buildMoodGauge(moodData) {
-    const cx = 100, cy = 88, outerR = 72, innerR = 50, needleLen = 60;
-    const GAP_DEGREES = 2;
-    function polarPoint(angleDeg, r) {
-        const rad = angleDeg * Math.PI / 180;
-        return [cx + r * Math.cos(rad), cy - r * Math.sin(rad)];
+// Medio anillo: cada color ocupa según cuántas veces marcaste ese ánimo. En el centro, el más repetido.
+function buildMoodGauge(mood) {
+    const CX = 120, CY = 112, RADIUS = 92, WIDTH = 26, GAP = 3, EMOJI_MIN_DEGREES = 20;
+    const point = degrees => [CX - RADIUS * Math.cos(degrees * Math.PI / 180), CY - RADIUS * Math.sin(degrees * Math.PI / 180)].map(v => v.toFixed(2));
+    const arc = (from, to, color) => `<path d="M ${point(from).join(' ')} A ${RADIUS} ${RADIUS} 0 0 1 ${point(to).join(' ')}" fill="none" stroke="${color}" stroke-width="${WIDTH}"/>`;
+    const ring = (label, content) => `<svg viewBox="0 0 240 126" role="img" aria-label="${label}" class="mood-ring">${content}</svg>`;
+    if (!mood) {
+        return `<div class="mood-gauge">${ring('Sin ánimos anotados', arc(0, 180, 'var(--bg3)'))}
+            <div class="mood-center"><div class="mood-face">🙂</div></div>
+            <div class="mood-main">Aún no hay ánimos anotados</div>
+            <div class="hint">Al volver la luz, marca cómo quedaste y lo verás aquí.</div></div>`;
     }
-    function arcSegment(startAngle, endAngle, color, opacity) {
-        const s1 = startAngle - GAP_DEGREES, e1 = endAngle + GAP_DEGREES;
-        const f  = v => v.toFixed(2);
-        const [ox1,oy1] = polarPoint(s1, outerR), [ox2,oy2] = polarPoint(e1, outerR);
-        const [ix1,iy1] = polarPoint(s1, innerR),  [ix2,iy2] = polarPoint(e1, innerR);
-        return `<path d="M ${f(ox1)} ${f(oy1)} A ${outerR} ${outerR} 0 0 0 ${f(ox2)} ${f(oy2)} L ${f(ix2)} ${f(iy2)} A ${innerR} ${innerR} 0 0 1 ${f(ix1)} ${f(iy1)} Z" fill="${color}" opacity="${opacity}"/>`;
-    }
-    const opacity  = moodData ? '0.92' : '0.18';
-    const segments = MOOD_OPTIONS.map((mood, i) => arcSegment(180 - i * 36, 180 - (i + 1) * 36, mood.color, opacity)).join('');
-    if (!moodData) {
-        return `<svg viewBox="0 0 200 138" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
-            ${segments}
-            <circle cx="${cx}" cy="${cy}" r="5" fill="#1e293b" stroke="#334155" stroke-width="2"/>
-            <text x="${cx}" y="112" text-anchor="middle" fill="var(--text2)" font-size="12" font-family="system-ui">Sin datos aún</text>
-            <text x="${cx}" y="130" text-anchor="middle" fill="var(--text2)" font-size="11" font-family="system-ui">Aparecerá al guardar un corte</text>
-        </svg>`;
-    }
-    const { average, totalCount } = moodData;
-    const needleAngle  = 180 - ((average - 1) / 4) * 180;
-    const [nx, ny]     = polarPoint(needleAngle, needleLen);
-    const moodIndex    = Math.min(4, Math.max(0, Math.round(average) - 1));
-    const displayValue = Math.round(((average - 1) / 4) * 100);
-    const currentMood  = MOOD_OPTIONS[moodIndex];
-    const countLabel   = `${totalCount} registro${totalCount !== 1 ? 's' : ''}`;
-    const f = v => v.toFixed(2);
-    return `<svg viewBox="0 0 200 138" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:240px;display:block;margin:0 auto">
-        ${segments}
-        <line x1="${cx}" y1="${cy}" x2="${f(nx)}" y2="${f(ny)}" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
-        <circle cx="${cx}" cy="${cy}" r="5" fill="white"/>
-        <text x="${cx}" y="117" text-anchor="middle" fill="white" font-size="20" font-weight="700" font-family="system-ui">${displayValue}<tspan fill="var(--text2)" font-size="12" font-weight="400"> de 100</tspan></text>
-        <text x="${cx}" y="134" text-anchor="middle" fill="${currentMood.color}" font-size="12" font-weight="600" font-family="system-ui">${currentMood.label} &middot; <tspan fill="var(--text2)" font-weight="400">${countLabel}</tspan></text>
-    </svg>`;
+    const marked = MOOD_OPTIONS.filter(option => mood.counts[option.value]);
+    const times = count => `${count} ${count === 1 ? 'vez' : 'veces'}`;
+    const span = 180 - GAP * (marked.length - 1);
+    let from = 0;
+    const slices = marked.map(({ value, emoji, color }) => {
+        const size = span * mood.counts[value] / mood.total;
+        const [x, y] = point(from + size / 2);
+        const face = size >= EMOJI_MIN_DEGREES ? `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="17">${emoji}</text>` : '';
+        const slice = arc(from, from + size, color) + face;
+        from += size + GAP;
+        return slice;
+    }).join('');
+    const main = MOOD_OPTIONS.find(option => option.value === mood.main);
+    const sample = mood.total === 1 ? 'Solo tienes un corte con ánimo anotado.' : `Es lo que más marcaste: ${mood.counts[mood.main]} de tus últimos ${mood.total} cortes.`;
+    return `<div class="mood-gauge">
+        ${ring(marked.map(option => `${option.label}: ${times(mood.counts[option.value])}`).join(', '), slices)}
+        <div class="mood-center"><div class="mood-face">${main.emoji}</div></div>
+        <div class="mood-main" style="color:${main.color}">${main.label}</div>
+        <div class="hint" style="margin:0">${sample}</div>
+        <div class="mood-legend">${marked.map(({ value, emoji, label, color }) => `<span class="mood-item"><i style="background:${color}"></i>${emoji} ${label} <b>${mood.counts[value]}</b></span>`).join('')}</div>
+    </div>`;
 }
 
-function buildConsecutiveOutageCard(outages) {
-    const status = getConsecutiveOutageStatus(outages);
+// Lo que cambia con el reloj, pero no en cada cuadro del arrastre de una gráfica: se calcula cada 5 minutos,
+// al cambiar los registros y al irse o volver la luz.
+function everyFiveMinutes(name, now, compute) {
+    const { activeOutage } = appState;
+    const key = [appState._cachedVersion, Math.floor(now / 300000), activeOutage ? activeOutage.start : ''].join('|');
+    const cache = appState._timedCache = appState._timedCache || {};
+    if (!cache[name] || cache[name].key !== key) cache[name] = { key, value: compute() };
+    return cache[name].value;
+}
+
+function buildConsecutiveOutageCard(now) {
+    const status = everyFiveMinutes('next12', now, () => getConsecutiveOutageStatus(appState.outages, now));
     if (!status) return '';
-    const color = status.level === 'bajo' ? 'var(--grn-t)' : status.level === 'moderado' ? 'var(--amber2)' : 'var(--red-t)';
+    const color = { baja: 'var(--grn-t)', media: 'var(--amber2)', alta: 'var(--red-t)' }[chanceLevel(status.percent / 100)];
     return `<div class="card">
-        <h2 class="slabel">¿Se irá otra vez?</h2>
-        <div style="display:flex;align-items:baseline;gap:8px">
-            <span style="font-size:28px;font-weight:700;color:${color}">${status.percent}%</span>
-            <span class="hint" style="margin:0">de probabilidad de otro corte en las próximas ${status.hoursAhead} h</span>
-        </div>
-        <div class="ssub">Según ${status.sampleSize} veces que se fue y volvió a irse</div>
+        <h2 class="slabel">Próximas ${status.hoursAhead} horas</h2>
+        <div style="font-size:15px;font-weight:600;color:${color}">${againText(status)}</div>
+        <div class="hint" style="margin:4px 0 0">Cuenta las ${status.hoursAhead} horas juntas. El porcentaje de la gráfica es más bajo porque mira una sola hora.</div>
     </div>`;
 }
 
@@ -84,15 +85,20 @@ function buildRiskCurve(heatmap, now, day = 'today') {
     return riskLineChart(buildRiskCurveProps({ id, heatmap, now, day, selectedHour: chartSelectedIndex(id) }));
 }
 
-// getTomorrowForecast calcula onsetHint (lento con timezone.js); render() corre en cada cuadro
-// durante el arrastre de una gráfica, así que se memoiza por datos y por día de mañana.
-function cachedTomorrowForecast(heatmap, now) {
-    const key = appState._cachedVersion + '_' + tomorrowDayOfWeek(now);
-    if (appState._cachedTomorrowKey !== key) {
-        appState._cachedTomorrowForecast = getTomorrowForecast(appState.outages, heatmap, now);
-        appState._cachedTomorrowKey = key;
+// render() corre en cada cuadro durante el arrastre de una gráfica: las respuestas se calculan una vez por hora,
+// por cambio en los registros y al irse o volver la luz.
+function cachedAnswers(heatmap, forecast, now) {
+    const { outages, activeOutage } = appState;
+    const key = [appState._cachedVersion, caracasGetDay(now), caracasGetHours(now), activeOutage ? activeOutage.start : ''].join('|');
+    if (appState._cachedAnswersKey !== key) {
+        appState._cachedAnswers = {
+            today: getTodayAnswer(forecast, outages, { now, activeOutage, minutesToday: summarizePeriod(outages, 'day').minutes }),
+            tomorrow: getTomorrowAnswer(getTomorrowForecast(outages, heatmap, now), outages, { heatmap, now, activeOutage }),
+            yesterday: getYesterdayCheck(outages, now, activeOutage),
+        };
+        appState._cachedAnswersKey = key;
     }
-    return appState._cachedTomorrowForecast;
+    return appState._cachedAnswers;
 }
 
 function buildForecastDayToggle(selected) {
@@ -101,35 +107,18 @@ function buildForecastDayToggle(selected) {
     return `<div class="seg" role="group" aria-label="Día del pronóstico">${option('today', 'Hoy')}${option('tomorrow', 'Mañana')}</div>`;
 }
 
-// Margen de error y duración típica (mismas frases que el bot).
-function forecastDetailLines(forecast, dayOfWeek) {
-    const line = text => `<div class="hint" style="margin:4px 0 0">${text}</div>`;
-    const margin = marginOfErrorText(forecast, dayOfWeek);
-    const onset = onsetWindowText(forecast.onsetHint, forecast.peakHour);
-    const range = durationRangeText(forecast.estimatedRange);
-    return (forecast.estimatedMinutes
-        ? line(`Suele durar <strong style="color:var(--text)">${formatDuration(forecast.estimatedMinutes)}</strong>${range ? ` (${range})` : ''}`)
-        : '')
-        + (onset ? line(`Cuando se va a esa hora, suele ser ${onset}`) : '')
-        + (margin ? line(margin.charAt(0).toUpperCase() + margin.slice(1)) : '');
-}
+const ANSWER_COLORS = { good: 'var(--grn-t)', warn: '#fdba74', bad: 'var(--red-t)', plain: 'var(--text)' };
 
-function forecastStatusHtml(forecast, color) {
-    const today = summarizePeriod(appState.outages, 'day');
-    const { title, detail } = forecastStatusText(forecast, today.minutes);
-    return `<div style="font-size:15px;font-weight:600;color:${color};margin-bottom:4px">${title}</div>
-        ${detail ? `<div style="font-size:13px;color:var(--text2)">${detail}</div>` : ''}`;
-}
-
-function buildTomorrowSummary(forecast, dayOfWeek) {
-    if (!forecast) return `<div style="margin-top:8px;font-size:12px;color:var(--text2)">Sin datos suficientes para mañana.</div>`;
-    if (forecast.type === 'safe') return `<div style="margin-top:8px;font-size:13px;color:var(--grn-t)">Sin riesgo significativo mañana.</div>`;
-    const levelColor = forecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
-    return `<div style="margin-top:8px">
-        <div style="font-size:13px;font-weight:600;margin-bottom:4px">Riesgo: ${escapeHtml(forecast.ranges)}</div>
-        <div style="font-size:12px;color:${levelColor}">Hora de más riesgo ${padZero(forecast.peakHour)}:00 &middot; ${forecast.peakPercent}% &middot; riesgo ${forecast.peakLevel}</div>
-        ${forecastDetailLines(forecast, dayOfWeek)}
-    </div>`;
+// Una respuesta de getTodayAnswer o getTomorrowAnswer: lo principal a la vista y el resto plegado.
+function answerHtml(answer, { details = true } = {}) {
+    const small = (text, style = '') => (text ? `<div style="font-size:13px;color:var(--text2);margin-top:4px;${style}">${text}</div>` : '');
+    return `<div style="font-size:15px;font-weight:600;color:${ANSWER_COLORS[answer.tone]};margin-bottom:4px">${answer.title}</div>
+        ${small(answer.detail)}
+        ${answer.lines.map(line => `<div class="return-title">${line}</div>`).join('')}
+        ${small(answer.peak)}
+        ${details && answer.notice ? `<details><summary style="font-size:13px;color:var(--text2);cursor:pointer">Más detalles</summary>
+            ${[answer.notice, ...answer.extra].map(line => `<div class="hint" style="margin:0 0 6px">${line}</div>`).join('')}
+        </details>` : ''}`;
 }
 
 function buildTelegramSection() {
@@ -325,7 +314,7 @@ function renderApp() {
     if (appState._cacheVersion !== appState._cachedVersion) {
         appState._cachedHeatmap    = buildHeatmap(outages);
         appState._cachedStatistics = computeStatistics(outages);
-        appState._cachedMoodData   = computeAverageMood(outages);
+        appState._cachedMoodData   = getMoodSummary(outages);
         appState._cachedTypical    = getTypicalDuration(outages, now);
         appState._cachedVersion    = appState._cacheVersion;
     }
@@ -413,41 +402,36 @@ function buildQuickActions(minutesWithoutPower) {
     </div>`;
 }
 
+// Aviso suave, solo cuando los propios registros lo respaldan (mismo texto que el bot).
+function buildFluctuationNotice(now) {
+    const { outages, activeOutage } = appState;
+    const notice = everyFiveMinutes('fluctuation', now, () => getFluctuationNotice(outages, { now, activeOutage }));
+    return notice ? `<div class="card card-ora"><h2 class="slabel" style="color:var(--ora-t)">${notice.title}</h2><div style="font-size:13px;color:var(--text2)">${notice.detail}</div></div>` : '';
+}
+
 function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions, forecast, minutesWithoutPower) {
     const dayName          = DAYS_FULL[caracasGetDay(now)].toLowerCase();
-    const tomorrowForecast = cachedTomorrowForecast(heatmap, now);
+    const answers          = forecast.type === 'nodata' ? null : cachedAnswers(heatmap, forecast, now);
     let forecastContent;
     if (forecast.type === 'nodata') {
         const progress = computeTrainingProgress(appState.outages, now);
         const daysLeft = Math.max(0, progress.daysNeeded - progress.days);
         forecastContent = progress.percent === 0 && !appState.outages.length
-            ? `<div style="font-size:13px;color:var(--text3)">Registra tu primer corte para empezar a calibrar el modelo.</div>`
+            ? `<div style="font-size:13px;color:var(--text3)">Anota tu primer corte y empezamos a aprender a qué hora se te va.</div>`
             : `<div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                    <span style="font-size:13px;color:var(--text2)">Calibrando el modelo…</span>
+                    <span style="font-size:13px;color:var(--text2)">Aprendiendo a qué hora se te va…</span>
                     <span style="font-size:13px;font-weight:600;color:var(--amber)">${progress.percent}%</span>
                 </div>
                 <div style="height:6px;background:var(--bg3);border-radius:3px;overflow:hidden">
                     <div style="height:100%;width:${progress.percent}%;background:var(--amber);border-radius:3px"></div>
                 </div>
                 <div style="font-size:12px;color:var(--text3);margin-top:5px">
-                    Día ${progress.days} de ${progress.daysNeeded} — ${daysLeft === 1 ? 'falta ~1 día' : `faltan ~${daysLeft} días`} para predicciones confiables
+                    Día ${progress.days} de ${progress.daysNeeded} — ${daysLeft === 1 ? 'falta ~1 día' : `faltan ~${daysLeft} días`} para poder avisarte
                 </div>
             </div>`;
-    } else if (forecast.type === 'safe') {
-        forecastContent = forecastStatusHtml(forecast, 'var(--grn-t)');
-    } else if (forecast.type === 'already_hit') {
-        forecastContent = forecastStatusHtml(forecast, forecast.active ? 'var(--red-t)' : 'var(--grn-t)');
-    } else if (forecast.type === 'missed') {
-        forecastContent = forecastStatusHtml(forecast, 'var(--text)');
     } else {
-        const levelColor  = forecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
-        forecastContent = `
-            <div style="font-size:15px;font-weight:600;margin-bottom:6px">${escapeHtml(forecast.message)}</div>
-            <div style="font-size:12px;color:${levelColor};margin-bottom:2px">
-                Hora de más riesgo: ${padZero(forecast.peakHour)}:00 (${forecast.peakPercent}%, riesgo ${forecast.peakLevel})
-            </div>
-            ${forecastDetailLines(forecast, caracasGetDay(now))}`;
+        forecastContent = answerHtml(answers.today);
     }
     const typical = appState._cachedTypical;
     const outageCount = n => `${n} corte${n !== 1 ? 's' : ''}`;
@@ -479,47 +463,40 @@ function renderDashboardTab(now, heatmap, statistics, moodData, todayPredictions
     const recordCards = recordRows ? `<div class="card"><h2 class="slabel">Tus récords</h2>${recordRows}</div>` : '';
     const tomorrow     = new Date(now.getTime() + 86400000);
     const tomorrowName = DAYS_FULL[caracasGetDay(tomorrow)].toLowerCase();
+    const tomorrowHtml = details => (answers ? answerHtml(answers.tomorrow, { details }) : '<div class="hint" style="margin:0">Anota unos cortes más y te lo decimos.</div>');
     let hourlyBars = '';
     if (heatmap) {
         const isTomorrowView = appState.forecastDay === 'tomorrow';
         const currentSlot = heatmap[`${caracasGetDay(now)}_${caracasGetHours(now)}`] || { probability: 0, confidence: 0 };
         const currentProb = adjustedProbability(currentSlot.probability, currentSlot.confidence);
-        const confidenceInfo = currentSlot.confidence >= 0.15 ? ` &middot; ${Math.round(currentProb * 100)}%` : '';
+        const label = riskLabel(currentProb, currentSlot.confidence).toLowerCase();
+        const confidenceInfo = currentSlot.confidence >= 0.15 ? ` (${Math.round(currentProb * 100)}% de estar sin luz a esta hora)` : '';
         const nowLine = `<div style="margin-top:8px;font-size:12px;color:var(--text2)">
-                Ahora (${padZero(caracasGetHours(now))}:00):
-                <span style="font-weight:600;color:${riskColor(currentProb)}">${riskLabel(currentProb, currentSlot.confidence)}${confidenceInfo}</span>
+                Ahora mismo:
+                <span style="font-weight:600;color:${riskColor(currentProb)}">${label.startsWith('sin') ? label : `riesgo ${label}`}${confidenceInfo}</span>
             </div>`;
         hourlyBars = `<div class="card">
             ${buildForecastDayToggle(appState.forecastDay)}
             <h2 class="slabel">Hora por hora: ${isTomorrowView ? `mañana, ${tomorrowName}` : `hoy, ${dayName}`}</h2>
             <div class="hint">Más alto = más probable estar sin luz. Toca la gráfica para ver cada hora.</div>
             <div class="chart-wrap">${buildRiskCurve(heatmap, now, appState.forecastDay)}</div>
-            ${isTomorrowView ? buildTomorrowSummary(tomorrowForecast, tomorrowDayOfWeek(now)) : nowLine}
+            ${isTomorrowView ? `<div style="margin-top:8px">${tomorrowHtml(true)}</div>` : nowLine}
         </div>`;
-    }
-    let tomorrowContent;
-    if (!tomorrowForecast) {
-        tomorrowContent = `<div style="font-size:12px;color:var(--text3)">Sin datos suficientes.</div>`;
-    } else if (tomorrowForecast.type === 'safe') {
-        tomorrowContent = `<div style="font-size:13px;color:var(--grn-t)">Sin riesgo significativo.</div>`;
-    } else {
-        const tmLevelColor = tomorrowForecast.peakLevel === 'alto' ? 'var(--red-t)' : '#fdba74';
-        tomorrowContent = `
-            <div style="font-size:15px;font-weight:600;margin-bottom:4px">Riesgo entre las ${tomorrowForecast.ranges}</div>
-            <div style="font-size:12px;color:${tmLevelColor}">Hora de más riesgo: ${padZero(tomorrowForecast.peakHour)}:00 (${tomorrowForecast.peakPercent}%, riesgo ${tomorrowForecast.peakLevel})</div>`;
     }
     return `
         <div class="forecast-card">
             <h2 class="slabel">Hoy, ${dayName}</h2>
             ${forecastContent}
-            <div class="forecast-tomorrow">
-                <h2 class="slabel">Mañana, ${tomorrowName}</h2>
-                ${tomorrowContent}
-            </div>
         </div>
         ${buildQuickActions(minutesWithoutPower)}
+        ${buildFluctuationNotice(now)}
+        <div class="card">
+            <h2 class="slabel">Mañana, ${tomorrowName}</h2>
+            ${tomorrowHtml(false)}
+            ${answers && answers.yesterday ? `<div class="hint forecast-tomorrow" style="margin-bottom:0">${yesterdayText(answers.yesterday)}</div>` : ''}
+        </div>
         ${hourlyBars}
-        ${buildConsecutiveOutageCard(appState.outages)}
+        ${buildConsecutiveOutageCard(now)}
         <h2 class="slabel section-title">Tiempo sin luz</h2>
         <div class="sgrid">${statsGrid}</div>
         <div class="card card-ora">
@@ -547,11 +524,11 @@ function buildWhatsAppLink(text) {
 
 // Nunca lleva usuario, ciudad ni zona.
 function outageShareText(estimateText) {
-    const since = formatSince(appState.activeOutage.start).replace(/^las/, 'a las');
+    const since = formatSince(appState.activeOutage.start).replace(/^l/, 'a l');
     return `⚡ Se me fue la luz ${since}.${estimateText ? ` ${estimateText}.` : ''} ¿A ti también se te fue? Anótalo aquí: ${APP_URL}`;
 }
 
-const INVITE_TEXT = `Estoy anotando los cortes de luz con esta página: te dice a qué hora es más probable que se vaya. Mientras más vecinos anotemos, mejor sabremos dónde no hay luz: ${APP_URL}`;
+const INVITE_TEXT = `Estoy anotando los cortes de luz con esta página: te dice a qué hora se iría y a qué hora volvería. Mientras más vecinos anotemos, mejor sabremos dónde no hay luz: ${APP_URL}`;
 
 // Cuánto falta para que vuelva la luz, según los cortes recientes que ya duraron más que este.
 function buildReturnCard(minutesWithoutPower) {
@@ -570,10 +547,10 @@ function buildReturnCard(minutesWithoutPower) {
         </div>`;
     }).join('') : '';
     const chances = estimate ? `<details>
-            <summary style="font-size:13px;color:var(--text2);cursor:pointer">Ver las probabilidades</summary>
-            <div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600">Probabilidad de que vuelva en los próximos</div>
+            <summary style="font-size:13px;color:var(--text2);cursor:pointer">Más detalles</summary>
+            <div style="font-size:12px;color:var(--text2);margin-bottom:7px;font-weight:600">Qué tan probable es que vuelva en</div>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px">${cells}</div>
-            <div style="font-size:12px;color:var(--text3);line-height:1.5">Basado en ${estimate.sampleSize} cortes recientes que duraron más que este.</div>
+            <div style="font-size:12px;color:var(--text3);line-height:1.5">Según tus cortes recientes que duraron más que este.</div>
         </details>` : '';
     return `<div class="card">
         <h2 class="slabel">¿Cuándo volverá?</h2>
@@ -712,7 +689,7 @@ function renderPredictTab(now, heatmap) {
     return `<div class="card">
         ${buildForecastDayToggle(appState.forecastDay)}
         <h2 class="slabel">${isTomorrowView ? 'Mañana' : 'Hoy'}, ${dayName}</h2>
-        <div class="hint">Probabilidad de estar sin luz a cada hora.</div>
+        <div class="hint">Qué tan probable es estar sin luz a cada hora.</div>
         ${hourRows}
     </div>
     <div class="card card-last">
@@ -891,7 +868,7 @@ function renderMyHistory(now) {
         const isFluctuation   = (outage.type || 'corte') === 'fluctuacion';
         const isActive        = appState.activeOutage && outage.id === appState.activeOutage.id;
         const activeMinutes   = isActive ? (now - new Date(outage.start)) / 60000 : 0;
-        const moodOption      = outage.mood ? MOOD_OPTIONS.find(m => m.value === outage.mood) : null;
+        const moodOption      = findMood(outage.mood);
         const isPendingDelete = appState.confirmDeleteId === outage.id;
         const isEditing       = appState.editOutageId === outage.id;
         const moodEmoji       = moodOption ? `<span title="${escapeHtml(moodOption.label)}" style="font-size:14px">${moodOption.emoji}</span>` : '';
@@ -975,7 +952,7 @@ function renderProfileOverlay() {
         '</div>';
     } else if (profileState.profileData) {
         const savedMessage    = profileState.changesSaved    ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:10px">Cambios guardados</div>` : '';
-        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">Contraseña actualizada</div>` : '';
+        const passwordSuccess = profileState.passwordUpdated ? `<div style="color:var(--grn-t);font-size:13px;margin-bottom:8px">Contraseña actualizada. Se cerró la sesión en tus demás dispositivos${profileState.telegramClosed ? ' y en Telegram: vuelve a vincularlo para seguir recibiendo avisos' : ''}.</div>` : '';
         const passwordError   = profileState.passwordError   ? `<div class="auth-err" role="alert">${escapeHtml(profileState.passwordError)}</div>` : '';
         const deleteConfirm   = profileState.confirmDelete
             ? `<div style="font-size:13px;color:var(--red-t);margin-bottom:8px;font-weight:600">¿Seguro? Se borrarán ${stats.total_cortes} cortes y ${stats.total_flucs} fluctuaciones.</div>
@@ -1013,6 +990,7 @@ function renderProfileOverlay() {
                 <div class="field"><label>Nueva contraseña</label>
                     <input aria-label="Nueva contraseña" type="password" value="${escapeHtml(profileState.newPassword)}" oninput="profileState.newPassword = this.value">
                 </div>
+                <div class="hint">Al cambiarla se cierra la sesión en tus demás dispositivos y en Telegram.</div>
                 ${passwordError}${passwordSuccess}
             </div>
         </details>

@@ -4,7 +4,6 @@ const { STRINGS, MOOD_MAP, MOOD_LABELS, escapeMarkdown } = require('./messages.j
 const { send, answerCallback } = require('./telegram.js');
 const { loadSession, refreshSession, linkAccount, clearSession } = require('./session.js');
 const risk = require('./risk.js');
-const { caracasTimeStr } = require('../../public/timezone.js');
 
 const { formatDuration, summarizePeriod, isCompletedCorte, sumMinutes } = risk.engine;
 const PENDING_MOOD_TTL_SECONDS = 86400;
@@ -78,12 +77,12 @@ async function startOutage(ctx) {
   if (await isDuplicate(env, userId, 'start')) return send(env, chatId, STRINGS.duplicate);
   const active = await requireActive(ctx);
   if (active === undefined) return forgetAction(env, userId, 'start');
-  if (active) return send(env, chatId, STRINGS.outageAlreadyActive(caracasTimeStr(new Date(active.start))));
+  if (active) return send(env, chatId, STRINGS.outageAlreadyActive(risk.engine.sinceText(active.start)));
   const now = new Date();
   if (!await write(ctx, '/api/active', { body: { id: generateId(), start: now.toISOString() } })) return forgetAction(env, userId, 'start');
   await env.KV.delete(`reminded:${userId}`);
   const outages = await getJson('/api/outages', { token: session });
-  return send(env, chatId, STRINGS.outageStarted(caracasTimeStr(now), outages ? risk.buildDaySummary(outages, now) : ''), BACK_BUTTON);
+  return send(env, chatId, STRINGS.outageStarted(risk.engine.spokenTime(now), outages ? risk.buildDaySummary(outages, now) : ''), BACK_BUTTON);
 }
 
 // La hora de regreso es la de /volvio, no la de cuando se contesta el ánimo.
@@ -152,7 +151,8 @@ async function fluctuation(ctx) {
   const now = new Date();
   const at = now.toISOString();
   if (!await write(ctx, '/api/outages', { body: { id: generateId(), start: at, end: at, duration_minutes: 0, type: 'fluctuacion' } })) return forgetAction(env, userId, 'fluc');
-  return send(env, chatId, STRINGS.fluctuationSaved(caracasTimeStr(now)));
+  const outages = await getJson('/api/outages', { token: session });
+  return send(env, chatId, STRINGS.fluctuationSaved(risk.engine.spokenTime(now)) + (outages ? risk.buildFluctuationLine(outages, now) : ''));
 }
 
 // --- Consultas ---
@@ -165,7 +165,7 @@ async function status(ctx) {
   const elapsed = minutesBetween(active.start, new Date());
   const outages = await getJson('/api/outages', { token: session }) || [];
   return send(env, chatId,
-    `⚡ Sin luz desde las *${caracasTimeStr(new Date(active.start))}*\nLlevas *${formatDuration(elapsed)}* sin luz${risk.buildReturnLine(outages, elapsed)}`,
+    `⚡ Sin luz desde *${risk.engine.sinceText(active.start)}*\nLlevas *${formatDuration(elapsed)}* sin luz${risk.buildReturnLine(outages, elapsed)}`,
     BACK_BUTTON);
 }
 
@@ -176,7 +176,7 @@ async function today(ctx) {
   if (active === undefined) return undefined;
   const { count, minutes, fluctuations } = summarizePeriod(outages, 'day');
   const lines = ['📅 *Hoy*', ''];
-  if (active) lines.push(`⚡ Corte activo desde las ${caracasTimeStr(new Date(active.start))}`);
+  if (active) lines.push(`⚡ Corte activo desde ${risk.engine.sinceText(active.start)}`);
   lines.push(`🔴 Cortes: *${count}* · ${formatDuration(minutes)}`, `🔌 Fluctuaciones: *${fluctuations}*`);
   if (!count && !fluctuations && !active) lines.push('', '✅ Sin incidencias hoy.');
   return send(ctx.env, ctx.chatId, lines.join('\n'));
@@ -200,7 +200,10 @@ async function riskToday(ctx) {
 
 async function riskTomorrow(ctx) {
   const outages = await requireOutages(ctx);
-  return outages ? send(ctx.env, ctx.chatId, risk.buildTomorrowRiskMessage(outages)) : undefined;
+  if (!outages) return undefined;
+  const active = await requireActive(ctx);
+  if (active === undefined) return undefined;
+  return send(ctx.env, ctx.chatId, risk.buildTomorrowRiskMessage(outages, new Date(), active));
 }
 
 // --- Cuenta ---

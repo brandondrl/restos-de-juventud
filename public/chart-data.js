@@ -7,7 +7,7 @@ if (typeof module === 'object' && module.exports) module.exports = factory(requi
 else Object.assign(root, factory(root, root, root));
 }(typeof self !== 'undefined' ? self : this, function (tz, engine, charts) {
 const { caracasGetDay, caracasGetHours } = tz;
-const { padZero, groupHourRanges, onsetWindowText, marginOfErrorText } = engine;
+const { padZero, groupHourRanges, onsetWindowText } = engine;
 const CHART_DAY_LABELS = engine.DAYS_SHORT;
 const CHART_MIN_CONFIDENCE = engine.MIN_CONFIDENCE;
 
@@ -136,6 +136,6 @@ return {
     predictionsForDay, riskRangesFromPredictions, riskCurvePoints,
     buildRiskCurveProps, buildWeeklyHeatGridProps, CHART_DAY_LABELS, tomorrowDayOfWeek,
     restOfTodayHasRisk, resolveForecastDay, readStoredForecastDay, saveForecastDayChoice,
-    FORECAST_DAY_STORAGE_KEY, onsetWindowText, marginOfErrorText,
+    FORECAST_DAY_STORAGE_KEY, onsetWindowText,
 };
 }));

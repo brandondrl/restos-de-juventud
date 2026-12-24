@@ -191,7 +191,7 @@ describe('duración', () => {
     const outages = [...recent, ...old, ...brief];
     const mean = outages.reduce((sum, o) => sum + o.duration_minutes, 0) / outages.length;
     expect(mean).toBeLessThan(240);
-    expect(engine.getTypicalDuration(outages, NOW)).toEqual({ minutes: 360, low: 344, high: 364, sampleSize: 6 });
+    expect(engine.getTypicalDuration(outages, NOW)).toEqual({ minutes: 359, low: 344, high: 364, sampleSize: 6 });
   });
 
   it('un registro olvidado abierto 46 h no mueve la duración típica más de unos minutos', () => {

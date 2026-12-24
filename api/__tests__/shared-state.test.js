@@ -81,7 +81,7 @@ describe('abrir: solo un corte a la vez', () => {
     const first = opened();
     await bot('/corte');
     expect(opened()).toEqual(first);
-    expect(lastText()).toBe(STRINGS.outageAlreadyActive(web.app.caracasTimeStr(new Date(first.start_time))));
+    expect(lastText()).toBe(STRINGS.outageAlreadyActive(web.app.sinceText(first.start_time)));
   });
 
   it('abierto en el bot → la web lo muestra al abrirse', async () => {
@@ -144,9 +144,9 @@ describe('cerrar: gana el primero', () => {
     await closeFromWeb(web, 1);
     await wait(20);
     expect(saved()).toEqual([first]);
-    expect(first).toMatchObject({ mood: 4 });
+    expect(first).toMatchObject({ mood: 6 });
     expect(web.state.activeOutage).toBeNull();
-    expect(web.state.outages[0]).toMatchObject({ id: 'previo', mood: 4 });
+    expect(web.state.outages[0]).toMatchObject({ id: 'previo', mood: 6 });
     expect(web.toasts[0]).toMatch(/ya estaba cerrado/);
   });
 

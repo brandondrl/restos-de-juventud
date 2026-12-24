@@ -5,7 +5,7 @@ const { isBotConfigured, callBot } = require('./_bot');
 
 module.exports = async (req, res) => {
   if (req.method !== 'DELETE') return methodNotAllowed(res);
-  const user = requireAuth(req, res);
+  const user = await requireAuth(req, res);
   if (!user) return;
   const sql = getSql();
 
